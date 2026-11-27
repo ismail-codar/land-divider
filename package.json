@@ -3,13 +3,14 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "packageManager": "yarn@4.17.1",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "preview": "vite preview",
     "build:pages": "tsc -b && vite build --base=/land-divider/",
-    "deploy": "npm run build:pages && gh-pages -d dist --nojekyll"
+    "deploy": "yarn build:pages && gh-pages -d dist --nojekyll"
   },
   "dependencies": {
     "@tanstack/react-router": "^1.170.45",

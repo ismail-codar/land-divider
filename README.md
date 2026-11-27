@@ -3,10 +3,10 @@
 Vite + React + TypeScript port of `design/Arazi Parsel Editörü.dc.html` (the original design files in `design/` are kept unchanged as reference).
 
 ```sh
-npm install
-npm run dev        # http://localhost:5173
-npm run typecheck
-npm run build
+yarn install
+yarn dev            # http://localhost:5173
+yarn typecheck
+yarn build
 ```
 
 ## Structure

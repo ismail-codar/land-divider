@@ -41,8 +41,8 @@ export function sheetH(st: EditorState, L: Layout) {
   if (!L.phone) return L.cv.h;
   if (st.empty && st.tool !== 'draw') return 0;
   const k = panelKind(st);
-  if (k === 'split') return 250;
-  if (k === 'addv' || k === 'draw') return 190;
+  if (k === 'split') return 306;
+  if (k === 'addv' || k === 'draw') return 246;
   if (k === 'drag') return 92;
   if (st.sheetDrag != null) return st.sheetDrag;
   return levels(L)[st.sheet] || 92;

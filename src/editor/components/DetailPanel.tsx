@@ -126,12 +126,15 @@ function Note({ n }: { n: PanelNote }) {
 }
 
 function ActionRow({ actions }: { actions: PanelAction[] }) {
+  // One full-width button per row, primary action first: every label fits on any panel width,
+  // so nothing is ever truncated.
+  const ordered = [...actions].sort((a, b) => Number(b.bg !== 'transparent') - Number(a.bg !== 'transparent'));
   return (
-    <div style={{ display: 'flex', gap: 8 }}>
-      {actions.map((a, i) => (
-        <div key={i} onClick={a.onClick} className="ac-dim" style={{ flex: a.flex, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, height: 48, padding: '0 14px', cursor: 'pointer', fontWeight: 800, fontSize: 14, whiteSpace: 'nowrap', background: a.bg, color: a.fg, border: '1px solid ' + a.bd, opacity: a.op }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {ordered.map((a) => (
+        <div key={a.label} role="button" onClick={a.onClick} className="ac-dim" style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 48, padding: '0 14px', cursor: 'pointer', fontWeight: 800, fontSize: 14, background: a.bg, color: a.fg, border: '1px solid ' + a.bd, opacity: a.op }}>
           <Icon name={a.icon} size={18} style={{ flex: 'none' }} />
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.label}</span>
+          <span>{a.label}</span>
         </div>
       ))}
     </div>

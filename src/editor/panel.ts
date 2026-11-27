@@ -37,6 +37,9 @@ const primary = (icon: string, label: string, onClick: () => void, flex?: number
 const secondary = (icon: string, label: string, onClick: () => void, flex?: number, disabled?: boolean): PanelAction =>
   ({ icon, label, onClick: disabled ? () => {} : onClick, flex: flex || 1, bg: 'transparent', fg: INK, bd: LINE, op: disabled ? 0.45 : 1 });
 
+/** Opens the context menu with the remaining actions. */
+const more = (onClick: () => void): PanelAction => secondary('icon-ellipsis', 'Diğer işlemler', onClick);
+
 const lockBanner = (title: string, text: string): PanelBanner => ({ icon: 'icon-lock', title, text, fg: INK, bg: MUTED });
 
 export function buildPanel(
@@ -159,7 +162,7 @@ export function buildPanel(
       actions: [
         primary('icon-scissors', 'Böl', () => act.setTool('split'), 1.2),
         secondary('icon-merge', 'Birleştir', () => act.openMenu('neighbors')),
-        secondary('icon-ellipsis', 'Diğer', () => act.openMenu('parcel'), 0.8),
+        more(() => act.openMenu('parcel')),
       ],
       rowsTitle: 'Parsel bilgileri',
       rows: [
@@ -182,17 +185,17 @@ export function buildPanel(
     const outer = e.ps.length < 2, lk = st.locked.includes(e.k), drg = edgeDraggable(st, e.k);
     const banner = lk ? lockBanner('Kilitli sınır', 'Kilidi açılana kadar bu sınır ve köşeleri taşınamaz.') : null;
     const actions = lk
-      ? [secondary('icon-lock-open', 'Kilidi aç', () => act.toggleLock(e.k)), secondary('icon-ellipsis', 'Diğer', () => act.openMenu('edge'), 0.7)]
+      ? [secondary('icon-lock-open', 'Kilidi aç', () => act.toggleLock(e.k)), more(() => act.openMenu('edge'))]
       : outer
         ? [
           secondary('icon-circle-plus', 'Köşe ekle', () => act.startAddVertex(e.k)),
           secondary('icon-ruler', 'Uzunluklar', act.toggleLengths),
-          secondary('icon-ellipsis', '', () => act.openMenu('edge'), 0.35),
+          more(() => act.openMenu('edge')),
         ]
         : [
           primary('icon-trash-2', 'Sınırı sil', () => act.deleteEdge(e.k), 1.6),
           secondary('icon-circle-plus', 'Köşe ekle', () => act.startAddVertex(e.k)),
-          secondary('icon-ellipsis', '', () => act.openMenu('edge'), 0.35),
+          more(() => act.openMenu('edge')),
         ];
     return {
       ...base,
@@ -228,7 +231,7 @@ export function buildPanel(
       },
       actions: [
         secondary('icon-circle-minus', 'Köşeyi kaldır', () => act.removeVertex(id), 1, !removable),
-        secondary('icon-ellipsis', 'Diğer', () => act.openMenu('vertex'), 0.6),
+        more(() => act.openMenu('vertex')),
       ],
     };
   }

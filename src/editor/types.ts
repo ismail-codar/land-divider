@@ -45,7 +45,7 @@ interface DragBase {
   frozen?: boolean;
 }
 export interface VertexDrag extends DragBase { kind: 'vertex'; start: Pt; ghost?: Pt | null }
-export interface EdgeDrag extends DragBase { kind: 'edge'; n: Pt; e?: EdgeInfo; off: number; ghost?: { a: Pt; b: Pt } | null }
+export interface EdgeDrag extends DragBase { kind: 'edge'; p0?: Parcel[]; n: Pt; e?: EdgeInfo; off: number; ghost?: { a: Pt; b: Pt } | null }
 export type Drag = VertexDrag | EdgeDrag;
 
 export interface SplitPoint extends Pt { vid?: string; edge?: string }

@@ -11,7 +11,7 @@ import { baseZ, groundInverse, memoryAssets, screenHull } from './models';
 import { navKey, type EditorNav } from './nav';
 import {
   addCorner, addPrevPt, buildSplit, constrainV, constraintFor, edgeDraggable, edgeInfo, edgeMap, followLand, isLockedEdge, keepSel,
-  order3d, panelKind, proj, removeCorner, shiftEdge, splitCheck, targets, vLocked,
+  hopTopology, order3d, panelKind, proj, removeCorner, shiftEdge, splitCheck, targets, vLocked,
 } from './model';
 import { buildPanel } from './panel';
 import { sample } from './sample';
@@ -735,7 +735,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
   startPinch() {
     const s = this.state, g = this.g;
     // A second finger cancels any edit and restores the geometry.
-    if (g && (g.type === 'vdrag' || g.type === 'edrag') && s.drag) this.setState({ verts: s.drag.v0, drag: null });
+    if (g && (g.type === 'vdrag' || g.type === 'edrag') && s.drag) this.setState({ verts: s.drag.v0, parcels: s.drag.kind === 'edge' && s.drag.p0 ? s.drag.p0 : s.parcels, drag: null });
     clearTimeout(this.lpT);
     const [a, b] = [...this.ptrs.values()];
     this.g = { type: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, m0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, v0: { ...s.view } };
@@ -881,17 +881,19 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     const s = this.state, e = edgeInfo(s, key)!;
     g.type = 'edrag';
     g.w0 = this.toWorld(g.x0!, g.y0!);
-    this.setState({ sel: { type: 'edge', id: key }, drag: { kind: 'edge', id: key, v0: s.verts, before: areasOf(s.verts, s.parcels), n: e.n, e, off: 0 } });
+    this.setState({ sel: { type: 'edge', id: key }, drag: { kind: 'edge', id: key, v0: s.verts, before: areasOf(s.verts, s.parcels), n: e.n, e, off: 0, p0: s.parcels } });
   }
 
   moveE(p: Pt) {
     const s = this.state, d = s.drag, g = this.g!, w = this.toWorld(p.x, p.y);
     if (!d || d.kind !== 'edge' || !d.e) return;
     const off = (w.x - g.w0!.x) * d.n.x + (w.y - g.w0!.y) * d.n.y;
-    const nv = shiftEdge(d.v0, d.e, off);
+    const nv = shiftEdge(d.v0, d.e, off, s.land);
     if (!nv) return;
-    const m = validate(nv, s.parcels, s.orient);
-    if (!m) this.setState({ verts: nv, drag: { ...d, off, ghost: null, msg: null } });
+    // An end that slid past a land corner changes which parcel owns that corner.
+    const ps = hopTopology(d.p0 ?? s.parcels, d.v0, nv, d.e, s.land);
+    const m = ps ? validate(nv, ps, s.orient) : 'Köşe bu yönde geçilemiyor.';
+    if (!m && ps) this.setState({ verts: nv, parcels: ps, drag: { ...d, off, ghost: null, msg: null } });
     else this.setState({ drag: { ...d, ghost: { a: nv[d.e.a], b: nv[d.e.b] }, msg: m } });
   }
 
@@ -899,7 +901,8 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     const s = this.state, d = s.drag;
     if (!d) return;
     const moved = s.verts !== d.v0;
-    if (moved) this.setState({ undo: [...s.undo.slice(-40), snap(s, d.kind === 'vertex' ? 'Köşe hareketi' : 'Sınır hareketi', { verts: d.v0 })], redo: [] });
+    const p0 = d.kind === 'edge' && d.p0 ? d.p0 : s.parcels;
+    if (moved) this.setState({ undo: [...s.undo.slice(-40), snap(s, d.kind === 'vertex' ? 'Köşe hareketi' : 'Sınır hareketi', { verts: d.v0, parcels: p0 })], redo: [] });
     this.setState({ drag: null });
     if (d.ghost) this.showHint('Son geçerli konuma döndü');
   }

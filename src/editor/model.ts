@@ -95,16 +95,30 @@ export function removeCorner(st: LandTopo, id: string): { verts: Verts; land: st
 }
 
 /** Moves vertex `id` from p0 by d along normal n, respecting its outer-edge constraint. */
-export function moveAlong(V: Verts, id: string, p0: Pt, n: Pt, d: number): Pt | null {
-  const c = V[id].c;
-  if (c === 'fixed') return null;
-  if (!c) return { x: p0.x + n.x * d, y: p0.y + n.y * d };
-  const A = V[c[0]], B = V[c[1]], l = hyp(A, B), ux = (B.x - A.x) / l, uy = (B.y - A.y) / l, dn = ux * n.x + uy * n.y;
-  if (Math.abs(dn) < 0.15) return null;
-  const s = d / dn;
-  const x = p0.x + ux * s, y = p0.y + uy * s;
-  const t = clamp(((x - A.x) * ux + (y - A.y) * uy) / l, 0.02, 0.98);
-  return { x: A.x + ux * t * l, y: A.y + uy * t * l };
+export function moveAlong(V: Verts, id: string, p0: Pt, n: Pt, d: number, land?: string[]): (Pt & { c?: [string, string] }) | null {
+  const c0 = V[id].c;
+  if (c0 === 'fixed') return null;
+  if (!c0) return { x: p0.x + n.x * d, y: p0.y + n.y * d };
+  let c: [string, string] = c0, hopped = false;
+  // Past a land corner the vertex continues onto the neighbouring land side.
+  for (let hop = 0; hop <= (land?.length ?? 0); hop++) {
+    const A = V[c[0]], B = V[c[1]], l = hyp(A, B), ux = (B.x - A.x) / l, uy = (B.y - A.y) / l, dn = ux * n.x + uy * n.y;
+    if (Math.abs(dn) < 0.15) return null;
+    const tau = (d - ((A.x - p0.x) * n.x + (A.y - p0.y) * n.y)) / dn, tr = tau / l;
+    const n0 = land?.length ?? 0, i = land ? land.indexOf(c[0]) : -1, j = land ? land.indexOf(c[1]) : -1;
+    if (i >= 0 && j >= 0 && (tr < 0 || tr > 1)) {
+      const nc: [string, string] = tr < 0 ? [land![(i + n0 - 1) % n0], c[0]] : [c[1], land![(j + 1) % n0]];
+      const A2 = V[nc[0]], B2 = V[nc[1]], l2 = hyp(A2, B2);
+      if (Math.abs(((B2.x - A2.x) * n.x + (B2.y - A2.y) * n.y) / l2) >= 0.15) {
+        c = nc;
+        hopped = true;
+        continue;
+      }
+    }
+    const t = clamp(tr, 0.02, 0.98);
+    return { x: A.x + ux * t * l, y: A.y + uy * t * l, ...(hopped ? { c } : {}) };
+  }
+  return null;
 }
 
 export function edgeDraggable(st: Pick<EditorState, 'parcels' | 'verts' | 'locked'>, key: string) {
@@ -115,14 +129,53 @@ export function edgeDraggable(st: Pick<EditorState, 'parcels' | 'verts' | 'locke
   return !!(moveAlong(V, e.a, V[e.a], e.n, 0.001) && moveAlong(V, e.b, V[e.b], e.n, 0.001)) && !vLocked(st, e.a) && !vLocked(st, e.b);
 }
 
+/**
+ * After an edge end slid past a land corner A onto the next land side, A no longer belongs to the parcel
+ * it was a corner of (Pc) but to the one on the other side of the dragged edge (Po). Returns the updated
+ * parcels from `ps0` (the parcels at drag start), or null when the hop is not a plain single-corner hop.
+ */
+export function hopTopology(ps0: Parcel[], V0: Verts, V: Verts, e: Pick<EdgeInfo, 'a' | 'b'>, land: string[]): Parcel[] | null {
+  let ps = ps0;
+  const n = land.length;
+  for (const [id, partner] of [[e.a, e.b], [e.b, e.a]]) {
+    const c0 = V0[id].c, c1 = V[id].c;
+    if (!Array.isArray(c0) || !Array.isArray(c1) || (c0[0] === c1[0] && c0[1] === c1[1])) continue;
+    const i0 = land.indexOf(c0[0]), i1 = land.indexOf(c1[0]);
+    if (i0 < 0 || i1 < 0) return null;
+    const fwd = (i1 - i0 + n) % n;
+    let A: string;
+    if (fwd === 1) A = c0[1];
+    else if (fwd === n - 1) A = c0[0];
+    else return null;
+    const cons = ps.filter((p) => p.ring.includes(id));
+    if (cons.length !== 2) return null;
+    const nb = (p: Parcel, x: string) => {
+      const r = p.ring, i = r.indexOf(x);
+      return [r[(i + r.length - 1) % r.length], r[(i + 1) % r.length]];
+    };
+    const pc = cons.find((p) => nb(p, id).includes(A)), po = cons.find((p) => p !== pc);
+    if (!pc || !po || pc.ring.filter((x) => x === A).length !== 1) return null;
+    const q = nb(po, id).find((x) => x !== partner);
+    if (!q || nb(po, id).includes(A)) return null;
+    ps = ps.map((p) => {
+      if (p === pc) return { ...p, ring: p.ring.filter((x) => x !== A) };
+      if (p !== po) return p;
+      const r = p.ring.slice(), i = r.indexOf(id);
+      r.splice(r[(i + 1) % r.length] === q ? i + 1 : i, 0, A);
+      return { ...p, ring: r };
+    });
+  }
+  return ps;
+}
+
 /** Inner edges move their endpoints; outer edges move their whole land side in parallel. */
-export function shiftEdge(V0: Verts, e: EdgeInfo, d: number): Verts | null {
+export function shiftEdge(V0: Verts, e: EdgeInfo, d: number, land?: string[]): Verts | null {
   if (e.ps.length < 2) {
     const V = { ...V0 };
     for (const id of landSide(V0, e)) V[id] = { ...V0[id], x: V0[id].x + e.n.x * d, y: V0[id].y + e.n.y * d };
     return followLand(V0, V);
   }
-  const a = moveAlong(V0, e.a, V0[e.a], e.n, d), b = moveAlong(V0, e.b, V0[e.b], e.n, d);
+  const a = moveAlong(V0, e.a, V0[e.a], e.n, d, land), b = moveAlong(V0, e.b, V0[e.b], e.n, d, land);
   if (!a || !b) return null;
   return { ...V0, [e.a]: { ...V0[e.a], ...a }, [e.b]: { ...V0[e.b], ...b } };
 }

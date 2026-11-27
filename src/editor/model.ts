@@ -142,28 +142,29 @@ export function hopTopology(ps0: Parcel[], V0: Verts, V: Verts, e: Pick<EdgeInfo
     if (!Array.isArray(c0) || !Array.isArray(c1) || (c0[0] === c1[0] && c0[1] === c1[1])) continue;
     const i0 = land.indexOf(c0[0]), i1 = land.indexOf(c1[0]);
     if (i0 < 0 || i1 < 0) return null;
-    const fwd = (i1 - i0 + n) % n;
-    let A: string;
-    if (fwd === 1) A = c0[1];
-    else if (fwd === n - 1) A = c0[0];
-    else return null;
-    const cons = ps.filter((p) => p.ring.includes(id));
-    if (cons.length !== 2) return null;
+    // Land corners passed, in order (shorter way round the land).
+    const fwd = (i1 - i0 + n) % n, corners: string[] = [];
+    if (fwd <= n - fwd) for (let k = 1; k <= fwd; k++) corners.push(land[(i0 + k) % n]);
+    else for (let k = 0; k < n - fwd; k++) corners.push(land[(i0 - k + n) % n]);
     const nb = (p: Parcel, x: string) => {
       const r = p.ring, i = r.indexOf(x);
       return [r[(i + r.length - 1) % r.length], r[(i + 1) % r.length]];
     };
-    const pc = cons.find((p) => nb(p, id).includes(A)), po = cons.find((p) => p !== pc);
-    if (!pc || !po || pc.ring.filter((x) => x === A).length !== 1) return null;
-    const q = nb(po, id).find((x) => x !== partner);
-    if (!q || nb(po, id).includes(A)) return null;
-    ps = ps.map((p) => {
-      if (p === pc) return { ...p, ring: p.ring.filter((x) => x !== A) };
-      if (p !== po) return p;
-      const r = p.ring.slice(), i = r.indexOf(id);
-      r.splice(r[(i + 1) % r.length] === q ? i + 1 : i, 0, A);
-      return { ...p, ring: r };
-    });
+    for (const A of corners) {
+      const cons = ps.filter((p) => p.ring.includes(id));
+      if (cons.length !== 2) return null;
+      const pc = cons.find((p) => nb(p, id).includes(A)), po = cons.find((p) => p !== pc);
+      if (!pc || !po || pc.ring.filter((x) => x === A).length !== 1) return null;
+      const q = nb(po, id).find((x) => x !== partner);
+      if (!q || nb(po, id).includes(A)) return null;
+      ps = ps.map((p) => {
+        if (p === pc) return { ...p, ring: p.ring.filter((x) => x !== A) };
+        if (p !== po) return p;
+        const r = p.ring.slice(), i = r.indexOf(id);
+        r.splice(r[(i + 1) % r.length] === q ? i + 1 : i, 0, A);
+        return { ...p, ring: r };
+      });
+    }
   }
   return ps;
 }

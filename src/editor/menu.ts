@@ -104,6 +104,8 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
     ];
   };
 
+  const modelItem = M('icon-box', '3D model ekle', act.pickModel, { sub: '.glb dosyası · haritaya sürükleyip bırakabilirsiniz' });
+
   if (kind === 'view') {
     return {
       kicker: 'Görünüm',
@@ -115,6 +117,7 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
         M('icon-ruler', 'Sınır uzunlukları', act.toggleLengths, { checked: st.showLengths }),
         M('icon-scan', 'Araziye sığdır', act.doFit),
         ...bgItems(),
+        modelItem,
       ],
     };
   }
@@ -127,6 +130,7 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
       M('icon-tag', 'Alan etiketleri', act.toggleAreas, { checked: st.showAreas }),
       M('icon-ruler', 'Sınır uzunlukları', act.toggleLengths, { checked: st.showLengths }),
       ...bgItems(),
+      modelItem,
       M('icon-file-down', 'Dışa aktar', act.exportPdf, { sub: 'PDF pafta · arazi verisini içerir' }),
       M('icon-file-up', 'İçe aktar', act.importFile, { sub: 'Dışa aktarılmış PDF · yeni arazi olarak açılır' }),
       M('icon-file-plus', 'Yeni arazi', act.newLand, { sub: 'Boş durumu göster' }),

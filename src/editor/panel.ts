@@ -145,6 +145,34 @@ export function buildPanel(
     };
   }
 
+  if (kind === 'model') {
+    const m = st.models?.find((x) => x.id === st.modelSel);
+    if (!m) return base;
+    const s = m.scale, deg = ((Math.round((m.rot * 180) / Math.PI) % 360) + 360) % 360;
+    return {
+      ...base,
+      kicker: '3D model',
+      title: m.name,
+      value: fL(m.size.w * s) + ' × ' + fL(m.size.d * s),
+      valueSub: 'Yükseklik ' + fL(m.size.h * s),
+      note: { icon: 'icon-move', fg: INK2, text: 'Modeli sürükleyerek taşıyın, köşelerden boyutlandırın, yuvarlak tutamaçla döndürün. 2D ve 3D görünümde aynı şekilde çalışır.' },
+      actions: [
+        secondary('icon-rotate-cw', '90° döndür', () => act.updateModel(m.id, { rot: Math.atan2(Math.cos(m.rot), -Math.sin(m.rot)) }, 'Model döndürme')),
+        secondary('icon-ruler', 'Gerçek boyuta getir (1:1)', () => act.updateModel(m.id, { scale: 1 }, 'Model ölçeği'), 1, Math.abs(s - 1) < 1e-6),
+        secondary('icon-copy', 'Çoğalt', () => act.duplicateModel(m.id)),
+        secondary('icon-trash-2', 'Modeli sil', () => act.removeModel(m.id)),
+      ],
+      rowsTitle: 'Model bilgileri',
+      rows: [
+        { k: 'Genişlik', v: fL(m.size.w * s) },
+        { k: 'Derinlik', v: fL(m.size.d * s) },
+        { k: 'Yükseklik', v: fL(m.size.h * s) },
+        { k: 'Ölçek', v: '%' + (s * 100 >= 10 ? Math.round(s * 100) : (s * 100).toFixed(1).replace('.', ',')) },
+        { k: 'Açı', v: deg + '°' },
+      ],
+    };
+  }
+
   if (kind === 'parcel') {
     const p = st.parcels.find((x) => x.id === st.sel!.id);
     if (!p) return base;

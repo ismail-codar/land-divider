@@ -2,6 +2,7 @@ import { getRouteApi, Outlet, useNavigate, useParams, useRouter, useRouterState 
 import { useMemo } from 'react';
 import ParselEditor from '../editor/ParselEditor';
 import type { EditorNav } from '../editor/nav';
+import { assetStore } from '../data/assets';
 import { createLand, renameLand, saveLand } from '../data/lands';
 import { navFromUrl, navToUrl } from './navSearch';
 import { useDevice } from './useDevice';
@@ -44,6 +45,7 @@ export default function LandEditorPage() {
         }}
         land={land.model}
         flash={flash}
+        assets={assetStore}
         nav={nav}
         onNavChange={onNavChange}
         onBack={() => navigate({ to: '/lands' })}

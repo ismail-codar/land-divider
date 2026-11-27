@@ -52,7 +52,7 @@ export interface SplitPoint extends Pt { vid?: string; edge?: string }
 export interface SplitState { pid: string | null; p1: SplitPoint | null; p2: SplitPoint | null; cur: number }
 
 export interface AddPreview { key: string; t: number }
-export interface HistoryEntry { verts: Verts; parcels: Parcel[]; land: string[]; bg: BgImage | null; label: string }
+export interface HistoryEntry { verts: Verts; parcels: Parcel[]; land: string[]; bg: BgImage | null; models: Model3D[]; label: string }
 
 /** Background image in world units: full image at (x, y) with width w, rotated by rot (rad) about its center; crop = visible fractions of it. */
 export interface BgImage {
@@ -68,6 +68,28 @@ export interface BgImage {
   hidden: boolean;
 }
 export type BgEditMode = 'move' | 'crop';
+
+/**
+ * Imported 3D model (.glb) standing on the ground. (x, y) is the world position of its footprint center,
+ * rot (rad, clockwise on screen) turns it about the vertical axis, scale is uniform.
+ * size = bounding box in metres at scale 1 (w along x, d along y, h up). The binary lives in the asset store under `asset`.
+ */
+export interface Model3D {
+  id: string;
+  name: string;
+  asset: string;
+  x: number;
+  y: number;
+  rot: number;
+  scale: number;
+  size: { w: number; d: number; h: number };
+}
+
+/** Binary storage for imported models; the editor keeps them in memory when the host provides none. */
+export interface AssetStore {
+  put(data: ArrayBuffer): Promise<string>;
+  get(id: string): Promise<ArrayBuffer | undefined>;
+}
 export interface Snack { msg: string; action?: string; fn?: 'undo' | 'redo' }
 export interface MenuState { kind: MenuKind; x?: number; y?: number }
 export interface ConfirmState { a: string; b: string; key: string }
@@ -83,6 +105,7 @@ export interface LandModel {
   nextNum: number;
   nextV: number;
   bg?: BgImage | null;
+  models?: Model3D[];
 }
 
 export interface EditorState extends LandModel {
@@ -110,12 +133,14 @@ export interface EditorState extends LandModel {
   showLengths: boolean;
   hover: Hover | null;
   bgEdit: BgEditMode | null;
+  /** Selected 3D model (shows its move / rotate / scale handles); independent of `sel`. */
+  modelSel: string | null;
   W: number;
   H: number;
 }
 
 /** What the detail panel / bottom sheet is currently about. */
-export type PanelKind = 'draw' | 'split' | 'addv' | 'drag' | SelType | 'none';
+export type PanelKind = 'draw' | 'split' | 'addv' | 'drag' | 'model' | SelType | 'none';
 
 /** Projected screen point; `d` is the depth used for 3D painter ordering. */
 export interface ScreenPt extends Pt { d: number }
@@ -141,6 +166,11 @@ export interface EditorActions {
   editBg(mode: BgEditMode): void;
   updateBg(patch: Partial<BgImage>, label: string): void;
   removeBg(): void;
+  pickModel(): void;
+  selectModel(id: string): void;
+  updateModel(id: string, patch: Partial<Model3D>, label: string): void;
+  duplicateModel(id: string): void;
+  removeModel(id: string): void;
   focusVertex(id: string): void;
   askMerge(edgeKey: string): void;
   toggleLock(edgeKey: string): void;

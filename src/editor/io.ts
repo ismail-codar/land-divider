@@ -12,7 +12,7 @@ interface ProjectFile { format: typeof FORMAT; version: number; name: string; la
 
 /** Serializes the land (with its background image) as a project file. */
 export function toProject(name: string, land: LandModel): string {
-  const f: ProjectFile = { format: FORMAT, version: VERSION, name, land: { ...land, bg: land.bg ?? null } };
+  const f: ProjectFile = { format: FORMAT, version: VERSION, name, land: { ...land, bg: land.bg ?? null, models: undefined } };
   return JSON.stringify(f, null, 1);
 }
 

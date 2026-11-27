@@ -1,12 +1,13 @@
 // Map-centric parcel editor. This class owns editor state and pointer/gesture handling;
 // geometry lives in ./geometry + ./model, view-models in ./scene, ./panel, ./menu,
 // and rendering is delegated to ./components.
-import { Component, createRef, type ChangeEvent, type MouseEvent, type PointerEvent } from 'react';
+import { Component, createRef, lazy, Suspense, type ChangeEvent, type DragEvent, type MouseEvent, type PointerEvent } from 'react';
 import { ACC, ACC1, ACC7, BAD, BG, DISABLED, INK, ZOOM_MAX, ZOOM_MIN } from './constants';
 import { fA, fDn, fL } from './format';
 import { K, areasOf, cen, clamp, ease, hyp, insertOnEdge, mergeRings, pip, pts, sArea, segD, validate } from './geometry';
 import { fitView, lay, levels, sheetH, type Layout } from './layout';
 import { buildMenu } from './menu';
+import { baseZ, groundInverse, memoryAssets, screenHull } from './models';
 import { navKey, type EditorNav } from './nav';
 import {
   addCorner, addPrevPt, buildSplit, constrainV, constraintFor, edgeDraggable, edgeInfo, edgeMap, followLand, isLockedEdge, keepSel,
@@ -16,7 +17,8 @@ import { buildPanel } from './panel';
 import { sample } from './sample';
 import { buildScene } from './scene';
 import type {
-  BgEditMode, BgImage, Device, EditorActions, EditorState, Hover, LandModel, MenuKind, Pt, Scenario, Selection, SheetLevel, Tool, ToolId, Verts, View,
+  AssetStore, BgEditMode, BgImage, Device, EditorActions, EditorState, HistoryEntry, Hover, LandModel, MenuKind, Model3D, Pt, Scenario, Selection, SheetLevel, Tool,
+  ToolId, Verts, View,
 } from './types';
 import { BgHandles, BgLayer, bgHit } from './components/BgImage';
 import { download, fileBase, readImport, toPdf } from './io';
@@ -25,12 +27,16 @@ import EmptyState from './components/EmptyState';
 import InstructionBar, { type Instruction } from './components/InstructionBar';
 import { FloatingViewControls, ScaleBar, ZoomControls } from './components/MapControls';
 import MapOverlays, { type Readout } from './components/MapOverlays';
+import ModelHandles from './components/ModelHandles';
 import { ActionMenu, MergeConfirm, Snackbar, type ConfirmView, type MenuView, type SnackView } from './components/Overlays';
 import SceneSvg from './components/SceneSvg';
 import StatusBar from './components/StatusBar';
 import { BottomToolbar, ToolRail } from './components/Toolbar';
 import TopBar from './components/TopBar';
 import type { SegItem, ToolItem } from './components/types';
+
+/** three.js is only downloaded once a land actually has a 3D model. */
+const ModelLayer = lazy(() => import('./components/ModelLayer'));
 
 export interface ParselEditorProps {
   device?: Device;
@@ -45,6 +51,8 @@ export interface ParselEditorProps {
   land?: LandModel;
   /** Snackbar message shown once after mount. */
   flash?: string;
+  /** Persistent storage for imported 3D model files; in-memory when omitted. */
+  assets?: AssetStore;
 
   // Router integration (all optional; without them the editor is self-contained).
   /** URL-controlled navigation state. The editor follows it and reports its own changes via onNavChange. */
@@ -93,6 +101,9 @@ const TOOLS: [ToolId, string, string][] = [
 
 const SHEET_ORDER: SheetLevel[] = ['collapsed', 'half', 'full'];
 const landAreaOf = (st: Pick<EditorState, 'verts' | 'land'>) => Math.abs(sArea(pts(st.verts, st.land)));
+/** Undo snapshot of everything history covers. */
+const snap = (s: EditorState, label: string, o?: Partial<HistoryEntry>): HistoryEntry =>
+  ({ verts: s.verts, parcels: s.parcels, land: s.land, bg: s.bg ?? null, models: s.models ?? [], label, ...o });
 
 export default class ParselEditor extends Component<ParselEditorProps, EditorState> {
   /** Editor that last got a pointer press; keyboard shortcuts go only to it (the design doc shows several). */
@@ -101,6 +112,8 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
   cvRef = createRef<HTMLDivElement>();
   fileRef = createRef<HTMLInputElement>();
   importRef = createRef<HTMLInputElement>();
+  modelRef = createRef<HTMLInputElement>();
+  assets: AssetStore = this.props.assets ?? memoryAssets();
   ptrs = new Map<number, Pt>();
   g: Gesture | null = null;
   sd: SheetDrag | null = null;
@@ -126,7 +139,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     sel: null, tool: 'select', split: null, addPrev: null, drawPts: [], empty: false,
     view: { x: 0, y: 0, k: 2 }, t3d: 0, yaw: -0.55, tiltAmt: 0.45,
     sheet: 'collapsed', sheetDrag: null, drag: null, undo: [], redo: [], snack: null, hint: null,
-    menu: null, confirm: null, locked: [], showAreas: true, showLengths: false, hover: null, bgEdit: null, W: 0, H: 0,
+    menu: null, confirm: null, locked: [], showAreas: true, showLengths: false, hover: null, bgEdit: null, modelSel: null, W: 0, H: 0,
   };
 
   get device(): Device {
@@ -155,7 +168,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
   componentDidUpdate(_: ParselEditorProps, prev: EditorState) {
     const s = this.state;
     if (s.verts !== prev.verts && s.land.length && landAreaOf(s) !== s.landArea) this.setState({ landArea: landAreaOf(s) });
-    if (this.navReady && (s.verts !== prev.verts || s.parcels !== prev.parcels || s.land !== prev.land || s.bg !== prev.bg)) this.props.onLandChange?.(this.landOf());
+    if (this.navReady && (s.verts !== prev.verts || s.parcels !== prev.parcels || s.land !== prev.land || s.bg !== prev.bg || s.models !== prev.models)) this.props.onLandChange?.(this.landOf());
     const nav = this.props.nav;
     if (!nav || !this.navReady || this.applying) return;
     const urlKey = navKey(nav);
@@ -205,7 +218,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
 
   landOf(st: EditorState = this.state): LandModel {
     const { verts, parcels, land, orient, cx, cy, nextNum, nextV } = st;
-    return { verts, parcels, land, orient, landArea: landAreaOf(st), cx, cy, nextNum, nextV, bg: st.bg ?? null };
+    return { verts, parcels, land, orient, landArea: landAreaOf(st), cx, cy, nextNum, nextV, bg: st.bg ?? null, models: st.models ?? [] };
   }
 
   selValid(sel: Selection, st: EditorState) {
@@ -233,6 +246,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       // A dropped (invalid) selection also drops its sheet level.
       sheet: n.sel && !sel ? 'collapsed' : n.sheet,
       sheetDrag: null,
+      modelSel: sel ? null : s.modelSel,
       menu: n.menu ? (s.menu && s.menu.kind === n.menu ? s.menu : { kind: n.menu }) : null,
     };
     const pid = sel && sel.type === 'parcel' ? sel.id : null;
@@ -348,7 +362,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       case '3d': p = { sel: { type: 'parcel', id: 'p12' }, sheet: 'half', t3d: 1 }; break;
       case 'undo': {
         const moved = mv('M11', 56, 43);
-        p = { redo: [{ verts: moved, parcels: s.parcels, land: s.land, bg: s.bg ?? null, label: 'Köşe hareketi' }], snack: { msg: 'Köşe hareketi geri alındı', action: 'İleri Al', fn: 'redo' } };
+        p = { redo: [snap(s, 'Köşe hareketi', { verts: moved })], snack: { msg: 'Köşe hareketi geri alındı', action: 'İleri Al', fn: 'redo' } };
         break;
       }
       case 'addv': p = { sel: { type: 'edge', id: K('M11', 'M12') }, addPrev: { key: K('M11', 'M12'), t: 0.4 } }; break;
@@ -368,7 +382,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
 
   // ---------- history / feedback ----------
   commit(patch: Partial<EditorState>, label: string) {
-    this.setState((s) => ({ undo: [...s.undo.slice(-40), { verts: s.verts, parcels: s.parcels, land: s.land, bg: s.bg ?? null, label }], redo: [], ...patch }) as EditorState);
+    this.setState((s) => ({ undo: [...s.undo.slice(-40), snap(s, label)], redo: [], ...patch }) as EditorState);
   }
 
   showSnack(msg: string, action?: string, fn?: 'undo' | 'redo') {
@@ -388,8 +402,8 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     if (!s.undo.length) return;
     const e = s.undo[s.undo.length - 1];
     this.setState({
-      undo: s.undo.slice(0, -1), redo: [...s.redo, { verts: s.verts, parcels: s.parcels, land: s.land, bg: s.bg ?? null, label: e.label }],
-      verts: e.verts, parcels: e.parcels, land: e.land, bg: e.bg, drag: null, split: null, addPrev: null, tool: 'select', sel: keepSel(s.sel, e.parcels),
+      undo: s.undo.slice(0, -1), redo: [...s.redo, snap(s, e.label)],
+      verts: e.verts, parcels: e.parcels, land: e.land, bg: e.bg, models: e.models, drag: null, split: null, addPrev: null, tool: 'select', sel: keepSel(s.sel, e.parcels),
     });
     this.showSnack(e.label + ' geri alındı', 'İleri Al', 'redo');
   };
@@ -399,8 +413,8 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     if (!s.redo.length) return;
     const e = s.redo[s.redo.length - 1];
     this.setState({
-      redo: s.redo.slice(0, -1), undo: [...s.undo, { verts: s.verts, parcels: s.parcels, land: s.land, bg: s.bg ?? null, label: e.label }],
-      verts: e.verts, parcels: e.parcels, land: e.land, bg: e.bg, drag: null, sel: keepSel(s.sel, e.parcels),
+      redo: s.redo.slice(0, -1), undo: [...s.undo, snap(s, e.label)],
+      verts: e.verts, parcels: e.parcels, land: e.land, bg: e.bg, models: e.models, drag: null, sel: keepSel(s.sel, e.parcels),
     });
     this.showSnack(e.label + ' yeniden uygulandı', 'Geri Al', 'undo');
   };
@@ -469,7 +483,16 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     if (ParselEditor.active !== this || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-    const sel = this.state.sel;
+    const sel = this.state.sel, ms = this.state.modelSel;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && ms) {
+      e.preventDefault();
+      this.act.removeModel(ms);
+      return;
+    }
+    if (e.key === 'Escape' && ms) {
+      this.setState({ modelSel: null });
+      return;
+    }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel.type === 'edge' && this.state.t3d === 0) {
       e.preventDefault();
       this.deleteEdge(sel.id);
@@ -538,6 +561,14 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     const w = this.toWorld(x, y);
     const p = s.parcels.find((p) => pip(w, pts(V, p.ring)));
     return p ? { type: 'parcel', id: p.id } : null;
+  }
+
+  /** Topmost 3D model whose bounding box covers canvas point (x, y); works in 2D and 3D. */
+  hitModel(x: number, y: number): string | null {
+    const s = this.state, P = proj(s), ms = s.empty ? [] : s.models ?? [];
+    for (let i = ms.length - 1; i >= 0; i--)
+      if (pip({ x, y }, screenHull(ms[i], P, baseZ(ms[i], s.parcels, s.verts)))) return ms[i].id;
+    return null;
   }
 
   hit3d(x: number, y: number): Selection | null {
@@ -737,7 +768,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       id = s.parcels.find((p) => pip(w, pts(s.verts, p.ring)))?.id;
     }
     if (!id) return false;
-    this.setState((st) => ({ tool: 'select', split: null, addPrev: null, bgEdit: null, menu: null, sel: { type: 'parcel', id: id! }, sheet: st.sheet === 'full' ? 'full' : 'half' }));
+    this.setState((st) => ({ tool: 'select', split: null, addPrev: null, bgEdit: null, modelSel: null, menu: null, sel: { type: 'parcel', id: id! }, sheet: st.sheet === 'full' ? 'full' : 'half' }));
     return true;
   }
 
@@ -753,6 +784,13 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       this.drawTap(g);
       return;
     }
+    // A model is picked by its bounding box; only vertex / edge handles under the pointer win over it.
+    const mh = s.tool === 'select' && !(h && h.type !== 'parcel') ? this.hitModel(g.x0!, g.y0!) : null;
+    if (mh) {
+      this.act.selectModel(mh);
+      return;
+    }
+    if (s.modelSel) this.setState({ modelSel: null });
     // Split placement checks double taps on press already (see onDown).
     const placing = s.tool === 'split' && !!s.split?.pid && s.t3d === 0;
     if (!placing && this.isDoubleTap(g.x0!, g.y0!) && this.parcelDoubleTap(g.x0!, g.y0!)) return;
@@ -861,7 +899,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     const s = this.state, d = s.drag;
     if (!d) return;
     const moved = s.verts !== d.v0;
-    if (moved) this.setState({ undo: [...s.undo.slice(-40), { verts: d.v0, parcels: s.parcels, land: s.land, bg: s.bg ?? null, label: d.kind === 'vertex' ? 'Köşe hareketi' : 'Sınır hareketi' }], redo: [] });
+    if (moved) this.setState({ undo: [...s.undo.slice(-40), snap(s, d.kind === 'vertex' ? 'Köşe hareketi' : 'Sınır hareketi', { verts: d.v0 })], redo: [] });
     this.setState({ drag: null });
     if (d.ghost) this.showHint('Son geçerli konuma döndü');
   }
@@ -947,7 +985,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     this.setState({
       verts: V, land: ids, orient: 1, landArea: Math.abs(la), cx: c.x, cy: c.y,
       parcels: [{ id: 'p1', num: 1, name: 'Parsel 1', ring: ids, owner: '', share: 100, use: '—', h: 4 }],
-      empty: false, tool: 'select', drawPts: [], undo: [], redo: [], sel: { type: 'parcel', id: 'p1' }, sheet: 'half', nextNum: 2,
+      empty: false, tool: 'select', drawPts: [], undo: [], redo: [], sel: { type: 'parcel', id: 'p1' }, sheet: 'half', nextNum: 2, models: [], modelSel: null,
     }, () => this.doFit());
     this.showSnack('Arazi oluşturuldu · Böl ile parselleyin');
   };
@@ -992,7 +1030,70 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
   bgGestureEnd = (before: BgImage) => {
     const s = this.state;
     if (s.bg === before) return;
-    this.setState({ undo: [...s.undo.slice(-40), { verts: s.verts, parcels: s.parcels, land: s.land, bg: before, label: 'Arkaplan düzenleme' }], redo: [] });
+    this.setState({ undo: [...s.undo.slice(-40), snap(s, 'Arkaplan düzenleme', { bg: before })], redo: [] });
+  };
+
+  // ---------- 3D models ----------
+  onModelFile = (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (f) void this.importModel(f);
+  };
+
+  /** A file dragged over the map: accept it so a .glb can be dropped where the model should stand. */
+  onDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if ([...e.dataTransfer.types].includes('Files')) e.preventDefault();
+  };
+
+  onDrop = (e: DragEvent<HTMLDivElement>) => {
+    const f = e.dataTransfer.files?.[0];
+    if (!f) return;
+    e.preventDefault();
+    void this.importModel(f, this.local(e));
+  };
+
+  /** Parses a .glb, stores its file and places the model at canvas point `at` (default: middle of the visible map). */
+  async importModel(f: File, at?: Pt) {
+    if (this.state.empty) {
+      this.showHint('Önce arazi sınırı oluşturun');
+      return;
+    }
+    if (!/\.glb$/i.test(f.name)) {
+      this.showHint('Yalnızca .glb dosyaları içe aktarılabilir');
+      return;
+    }
+    this.showHint('Model yükleniyor…');
+    let asset: string, size: Model3D['size'];
+    try {
+      const data = await f.arrayBuffer(), { parseGlb, primeGlb } = await import('./glb'), glb = await parseGlb(data);
+      asset = await this.assets.put(data);
+      primeGlb(asset, glb);
+      size = glb.size;
+    } catch (err) {
+      this.showHint(err instanceof Error && err.message ? err.message : 'Model okunamadı');
+      return;
+    }
+    const s = this.state, L = this.lay(s);
+    if (s.empty) return;
+    // Real size (glTF units are metres) unless that would be lost on / swamp this land.
+    const ps = pts(s.verts, s.land), xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+    const ext = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) || 100;
+    const foot = Math.max(size.w, size.d) || size.h;
+    const scale = foot >= ext * 0.01 && foot <= ext * 0.6 ? 1 : (ext * 0.2) / foot;
+    const c = groundInverse(proj(s), 0)(at ? at.x : L.cv.w / 2, at ? at.y : (L.phone ? L.cv.h - sheetH(s, L) : L.cv.h) / 2);
+    const ids = (s.models ?? []).map((m) => +m.id.slice(1) || 0);
+    const m: Model3D = { id: 'm' + (Math.max(0, ...ids) + 1), name: f.name.replace(/\.glb$/i, '') || 'Model', asset, x: c.x, y: c.y, rot: 0, scale, size };
+    this.commit({ models: [...(s.models ?? []), m], modelSel: m.id, sel: null, bgEdit: null, tool: 'select', split: null, addPrev: null, sheet: s.sheet === 'full' ? 'full' : 'half' }, 'Model ekleme');
+    this.showSnack((scale === 1 ? 'Model gerçek boyutunda eklendi' : 'Model araziye göre ölçeklendi') + ' · taşıyın, döndürün, boyutlandırın', 'Geri Al', 'undo');
+  }
+
+  modelChange = (m: Model3D) => this.setState((s) => ({ models: (s.models ?? []).map((x) => (x.id === m.id ? m : x)) }));
+
+  /** Records one undo step for a finished handle gesture. */
+  modelGestureEnd = (before: Model3D) => {
+    const s = this.state, ms = s.models ?? [];
+    if (ms.includes(before)) return;
+    this.setState({ undo: [...s.undo.slice(-40), snap(s, 'Model düzenleme', { models: ms.map((x) => (x.id === before.id ? before : x)) })], redo: [] });
   };
 
   // ---------- import / export ----------
@@ -1028,7 +1129,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       this.props.onLandCreated(r.land, msg, r.name);
       return;
     }
-    this.setState({ ...r.land, empty: false, tool: 'select', sel: null, split: null, addPrev: null, drawPts: [], bgEdit: null, menu: null, locked: [], undo: [], redo: [] }, () => this.doFit());
+    this.setState({ ...r.land, models: [], modelSel: null, empty: false, tool: 'select', sel: null, split: null, addPrev: null, drawPts: [], bgEdit: null, menu: null, locked: [], undo: [], redo: [] }, () => this.doFit());
     this.showSnack(msg);
   };
 
@@ -1037,7 +1138,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       this.props.onLandCreated(sample(), 'Örnek arazi içe aktarıldı');
       return;
     }
-    this.setState({ ...sample(), empty: false, tool: 'select', sel: null, undo: [], redo: [] }, () => this.doFit());
+    this.setState({ ...sample(), models: [], modelSel: null, empty: false, tool: 'select', sel: null, undo: [], redo: [] }, () => this.doFit());
     this.showSnack('Örnek arazi içe aktarıldı');
   };
 
@@ -1061,6 +1162,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       return;
     }
     if (s.bgEdit) this.setState({ bgEdit: null });
+    if (s.modelSel && id !== 'select') this.setState({ modelSel: null });
     if (id === 'select') this.setState({ tool: 'select', split: null, addPrev: null });
     if (id === 'addv') this.setState({ tool: 'addv', split: null, addPrev: null, sel: s.sel && s.sel.type === 'edge' ? s.sel : null });
     if (id === 'split') {
@@ -1072,6 +1174,10 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
   exitTool = () => {
     if (this.state.bgEdit) {
       this.setState({ bgEdit: null });
+      return;
+    }
+    if (this.state.modelSel) {
+      this.setState({ modelSel: null });
       return;
     }
     if (this.state.tool === 'draw') {
@@ -1114,7 +1220,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
   act: EditorActions = {
     setTool: (id) => this.setTool(id),
     exitTool: () => this.exitTool(),
-    selectParcel: (id) => this.setState({ sel: { type: 'parcel', id }, sheet: 'half' }),
+    selectParcel: (id) => this.setState({ sel: { type: 'parcel', id }, modelSel: null, sheet: 'half' }),
     openMenu: (kind: MenuKind) => this.setState({ menu: { kind } }),
     closeMenu: () => this.closeMenu(),
     setSheet: (sheet) => this.setState({ sheet }),
@@ -1129,7 +1235,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     exportPdf: () => void this.exportPdf(),
     editBg: (mode: BgEditMode) => {
       if (this.state.t3d > 0) this.set3d(false);
-      this.setState((s) => ({ bgEdit: mode, bg: s.bg && { ...s.bg, hidden: false }, split: null, addPrev: null, sel: null, tool: s.tool === 'draw' ? 'draw' : 'select' }));
+      this.setState((s) => ({ bgEdit: mode, modelSel: null, bg: s.bg && { ...s.bg, hidden: false }, split: null, addPrev: null, sel: null, tool: s.tool === 'draw' ? 'draw' : 'select' }));
     },
     updateBg: (patch, label) => {
       const bg = this.state.bg;
@@ -1138,6 +1244,23 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     removeBg: () => {
       this.commit({ bg: null, bgEdit: null }, 'Arkaplan kaldırma');
       this.showSnack('Arkaplan kaldırıldı', 'Geri Al', 'undo');
+    },
+    pickModel: () => {
+      if (this.state.empty) this.showHint('Önce arazi sınırı oluşturun');
+      else this.modelRef.current?.click();
+    },
+    selectModel: (id) => this.setState((s) => ({ modelSel: id, sel: null, bgEdit: null, addPrev: null, menu: null, sheet: s.sheet === 'full' ? 'full' : 'half' })),
+    updateModel: (id, patch, label) => this.commit({ models: (this.state.models ?? []).map((m) => (m.id === id ? { ...m, ...patch } : m)) }, label),
+    duplicateModel: (id) => {
+      const ms = this.state.models ?? [], m = ms.find((x) => x.id === id);
+      if (!m) return;
+      const d = Math.max(m.size.w, m.size.d) * m.scale * 0.6;
+      const n: Model3D = { ...m, id: 'm' + (Math.max(0, ...ms.map((x) => +x.id.slice(1) || 0)) + 1), x: m.x + d, y: m.y + d };
+      this.commit({ models: [...ms, n], modelSel: n.id }, 'Model çoğaltma');
+    },
+    removeModel: (id) => {
+      this.commit({ models: (this.state.models ?? []).filter((m) => m.id !== id), modelSel: null }, 'Model silme');
+      this.showSnack('Model silindi', 'Geri Al', 'undo');
     },
     focusVertex: (id) => {
       const st = this.state, L = this.lay(st), v = st.verts[id], q = proj(st)(v.x, v.y);
@@ -1217,6 +1340,10 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     const tool = st.tool;
     // Background image follows the projection; its edit handles are 2D only (they assume the flat projection).
     const bgOn = !!st.bg && !st.bg.hidden;
+    const models = st.empty ? [] : st.models ?? [];
+    const zs: Record<string, number> = {};
+    models.forEach((m) => (zs[m.id] = baseZ(m, st.parcels, st.verts)));
+    const selModel = models.find((m) => m.id === st.modelSel);
 
     // 10 m grid (50 m when zoomed out), fades out in 3D.
     const grid = (() => {
@@ -1262,6 +1389,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     let instr: Instruction | null = null;
     if (st.hint) instr = I(st.hint.text, 'icon-info');
     else if (st.bgEdit === 'move') instr = I('Resmi sürükleyin · köşelerden boyutlandırın · üstteki tutamaçla döndürün', 'icon-move', 'Arkaplan', true);
+    else if (selModel && !L.phone) instr = I('Modeli sürükleyin · köşelerden boyutlandırın · yuvarlak tutamaçla döndürün', 'icon-box', '3D model', true);
     else if (st.bgEdit === 'crop') instr = I('Kenar ve köşeleri sürükleyerek kırpın', 'icon-crop', 'Arkaplan', true);
     else if (tool === 'draw') instr = I(st.drawPts.length >= 3 ? 'Kapatmak için ilk noktaya dokunun' : 'Her köşe için dokunun', 'icon-pen-tool', st.drawPts.length + ' nokta', true);
     else if (tool === 'addv' && !st.addPrev) instr = I('Köşe eklemek için bir sınıra dokunun', 'icon-circle-plus', '', true);
@@ -1358,26 +1486,36 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       <div ref={this.rootRef} onPointerDownCapture={() => (ParselEditor.active = this)} style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: BG, color: INK, fontFamily: 'Archivo,system-ui,sans-serif', fontSize: 14, lineHeight: 1.35, WebkitFontSmoothing: 'antialiased', userSelect: 'none', WebkitUserSelect: 'none', WebkitTapHighlightColor: 'transparent' }}>
         <div
           ref={this.cvRef}
+          data-map-canvas
           onPointerDown={this.onDown}
           onPointerMove={this.onMove}
           onPointerUp={this.onUp}
           onPointerCancel={this.onUp}
           onPointerLeave={this.onLeave}
           onContextMenu={this.onCtx}
+          onDragOver={this.onDragOver}
+          onDrop={this.onDrop}
           style={{ position: 'absolute', left: cv.l, top: cv.t, width: cv.w, height: cv.h, overflow: 'hidden', touchAction: 'none', background: '#e3e0e0', cursor }}
         >
           <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: grid.o, backgroundImage: 'linear-gradient(#d6d2d2 1px,transparent 1px),linear-gradient(90deg,#d6d2d2 1px,transparent 1px)', backgroundSize: `${grid.s}px ${grid.s}px`, backgroundPosition: `${grid.x}px ${grid.y}px` }} />
           {bgOn && <BgLayer bg={st.bg!} P={P} cropping={st.bgEdit === 'crop'} />}
           <SceneSvg sc={sc} />
+          {models.length > 0 && (
+            <Suspense fallback={null}>
+              <ModelLayer models={models} zs={zs} P={P} w={cv.w} h={cv.h} center={{ x: st.cx, y: st.cy }} assets={this.assets} />
+            </Suspense>
+          )}
           {bgOn && st.bgEdit && st.t3d === 0 && (
             <BgHandles bg={st.bg!} view={st.view} mode={st.bgEdit} onChange={(bg) => this.setState({ bg })} onEnd={this.bgGestureEnd} onDoubleTap={this.bgDoubleTap} />
           )}
           <MapOverlays sc={sc} ro={ro} />
+          {selModel && <ModelHandles m={selModel} z={zs[selModel.id]} P={P} onChange={this.modelChange} onEnd={this.modelGestureEnd} />}
           {st.empty && tool !== 'draw' && <EmptyState onDraw={this.startDraw} onImport={this.act.importFile} onSample={this.importSample} />}
         </div>
 
         <input ref={this.fileRef} type="file" accept="image/*" onChange={this.onBgFile} style={{ display: 'none' }} />
         <input ref={this.importRef} type="file" accept=".pdf,application/pdf" onChange={this.onImportFile} style={{ display: 'none' }} />
+        <input ref={this.modelRef} type="file" accept=".glb,model/gltf-binary" onChange={this.onModelFile} style={{ display: 'none' }} />
 
         {L.statusH > 0 && <StatusBar height={L.statusH} />}
 

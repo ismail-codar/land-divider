@@ -1,5 +1,5 @@
 // Land import / export as a PDF sheet that also carries the project data (embedded JSON file), so it round-trips losslessly.
-import { ACC, FILLS, INK, INK2 } from './constants';
+import { ACC, INK, INK2, isParcelColor, parcelFill } from './constants';
 import { fA, fDn } from './format';
 import { cen, pts, sArea, validate } from './geometry';
 import type { BgImage, LandModel, Ruler, Parcel, VertexConstraint, Verts } from './types';
@@ -61,6 +61,7 @@ function readParcels(raw: unknown, V: Verts): Parcel[] {
       id, num: n, name: str(o.name, 'Parsel ' + n), ring: readRing(o.ring, V, str(o.name, id)),
       owner: str(o.owner),
       ...(str(o.notes) ? { notes: str(o.notes) } : {}),
+      ...(isParcelColor(o.color) ? { color: o.color } : {}),
       use: str(o.use, '—'), h: typeof o.h === 'number' && Number.isFinite(o.h) && o.h >= 0 ? o.h : 4,
     };
   });
@@ -257,7 +258,7 @@ async function drawSheet(name: string, land: LandModel): Promise<HTMLCanvasEleme
   land.parcels.forEach((p) => {
     path(p.ring);
     ctx.globalAlpha = bgOn ? 0.55 : 1;
-    ctx.fillStyle = FILLS[p.num % 3];
+    ctx.fillStyle = parcelFill(p);
     ctx.fill();
     ctx.globalAlpha = 1;
     ctx.strokeStyle = INK2;

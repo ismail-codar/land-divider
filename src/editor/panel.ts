@@ -33,6 +33,10 @@ export interface PanelContent {
   notes: { key: string; value: string; onSave: (text: string) => void } | null;
   rowsTitle: string;
   list: PanelListItem[] | null;
+  /** Background image section of the land summary: opacity combo (null = no image) and its operations. */
+  bg: { opacity: number | null; onOpacity: (v: number) => void; actions: PanelAction[] } | null;
+  /** Colour swatches (value = current hex or null for the default grey). */
+  colors: { value: string | null; onPick: (hex: string | null) => void } | null;
   /** Scale tool form: measured length of the reference line and the apply callback. */
   scale: { measured: number | null; onApply: (realLen: number) => void } | null;
 }
@@ -54,7 +58,7 @@ export function buildPanel(
 ): PanelContent {
   const base: PanelContent = {
     kicker: '', kc: INK2, title: '', value: '', valueSub: '', banner: null, sides: null,
-    steps: null, note: null, actions: null, rows: null, notes: null, rowsTitle: '', list: null, scale: null,
+    steps: null, note: null, actions: null, rows: null, notes: null, rowsTitle: '', list: null, bg: null, colors: null, scale: null,
   };
 
   const side = (pid: string): PanelSide => {
@@ -241,6 +245,7 @@ export function buildPanel(
         secondary('icon-merge', 'Birleştir', () => act.mergeSelected(p.id), 1, lk),
         secondary(lk ? 'icon-lock-open' : 'icon-lock', lk ? 'Kilidi aç' : 'Kilitle', () => act.toggleParcelLock(p.id)),
       ],
+      colors: { value: p.color ?? null, onPick: (hex) => act.setParcelColor(p.id, hex) },
       notes: { key: p.id + '|' + (p.notes ?? ''), value: p.notes ?? '', onSave: (t) => act.setParcelNotes(p.id, t) },
       rowsTitle: 'Parsel bilgileri',
       rows: [
@@ -303,6 +308,28 @@ export function buildPanel(
     };
   }
 
+  /** Background image operations (shown under the parcel list of the land summary). */
+  function bgSection(): PanelContent['bg'] {
+    const bg = st.bg;
+    if (!bg) return { opacity: null, onOpacity: () => {}, actions: [secondary('icon-image-plus', 'Arkaplan resmi ekle', act.pickBg)] };
+    const lk = !!bg.locked;
+    return {
+      opacity: bg.opacity,
+      onOpacity: (v) => act.updateBg({ opacity: v }, 'Arkaplan saydamlığı'),
+      actions: [
+        secondary(lk ? 'icon-lock-open' : 'icon-lock', lk ? 'Kilidi aç' : 'Kilitle', () => act.updateBg({ locked: !lk }, lk ? 'Arkaplan kilidi açma' : 'Arkaplan kilitleme')),
+        secondary('icon-move', 'Taşı / boyutlandır', () => act.editBg('move'), 1, lk),
+        secondary('icon-crop', 'Kırp', () => act.editBg('crop'), 1, lk),
+        secondary('icon-rotate-cw', '90° döndür', () => act.updateBg({ rot: Math.atan2(Math.cos(bg.rot), -Math.sin(bg.rot)) }, 'Arkaplan döndürme'), 1, lk),
+        ...(bg.rot ? [secondary('icon-rotate-ccw', 'Döndürmeyi sıfırla', () => act.updateBg({ rot: 0 }, 'Arkaplan döndürme'), 1, lk)] : []),
+        secondary(bg.hidden ? 'icon-eye' : 'icon-eye-off', bg.hidden ? 'Göster' : 'Gizle', () => act.updateBg({ hidden: !bg.hidden }, 'Arkaplan görünürlüğü')),
+        secondary('icon-file-down', 'Resmi kaydet', act.saveBg),
+        secondary('icon-image', 'Resmi değiştir', act.pickBg, 1, lk),
+        secondary('icon-trash-2', 'Arkaplanı kaldır', act.removeBg, 1, lk),
+      ],
+    };
+  }
+
   // Nothing selected: land summary + parcel list.
   const list = st.parcels.slice().sort((a, b) => a.num - b.num).map((p) => {
     const locked = parcelLocked(st, p.id);
@@ -315,5 +342,6 @@ export function buildPanel(
     value: fA(st.landArea),
     valueSub: fDn(st.landArea),
     list,
+    bg: bgSection(),
   };
 }

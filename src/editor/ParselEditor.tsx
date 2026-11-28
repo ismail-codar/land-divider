@@ -571,7 +571,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     const big = Math.abs(sArea(pts(r.V, r.rA))) >= Math.abs(sArea(pts(r.V, r.rB)));
     const keep = big ? r.rA : r.rB, give = big ? r.rB : r.rA;
     const n = s.nextNum;
-    const np = { id: 'p' + n, num: n, name: 'Parsel ' + n, ring: give, owner: '', use: r.P.use, h: r.P.h };
+    const np = { id: 'p' + n, num: n, name: 'Parsel ' + n, ring: give, owner: '', use: r.P.use, h: r.P.h, ...(r.P.color ? { color: r.P.color } : {}) };
     const ps = r.ps.map((p) => (p.id === r.P.id ? { ...p, ring: keep } : p)).concat([np]);
     this.commit({ verts: r.V, parcels: ps, nextV: r.nv, nextNum: n + 1, tool: 'select', split: null, sel: { type: 'parcel', id: np.id }, sheet: 'half' }, 'Bölme');
     this.showSnack(r.P.name + ' ikiye bölündü', 'Geri Al', 'undo');
@@ -1501,6 +1501,15 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       if (!n || !s.parcels.some((x) => x.id === id && x.name !== n)) return;
       this.commit({ parcels: s.parcels.map((x) => (x.id === id ? { ...x, name: n } : x)) }, 'Ad değiştirme');
     },
+    setParcelColor: (id, color) => {
+      const s = this.state, p = s.parcels.find((x) => x.id === id);
+      if (!p || (p.color ?? null) === color) return;
+      this.commit({ parcels: s.parcels.map((x) => {
+        if (x.id !== id) return x;
+        const { color: _drop, ...rest } = x;
+        return color ? { ...rest, color } : rest;
+      }) }, 'Parsel rengi');
+    },
     setParcelNotes: (id, notes) => {
       const s = this.state, p = s.parcels.find((x) => x.id === id);
       if (!p || (p.notes ?? '') === notes) return;
@@ -1528,6 +1537,18 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
         return;
       }
       this.commit({ bg: { ...bg, ...patch }, ...(patch.locked ? { bgEdit: null } : {}) }, label);
+    },
+    saveBg: () => {
+      const bg = this.state.bg;
+      if (!bg) return;
+      const ext = (/^data:image\/([a-z0-9.+-]+)/i.exec(bg.src)?.[1] ?? 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+      const a = document.createElement('a');
+      a.href = bg.src;
+      a.download = (this.props.landName || 'arazi') + ' - arkaplan.' + ext;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      this.showSnack('Arkaplan resmi kaydedildi');
     },
     removeBg: () => {
       if (this.state.bg?.locked) {

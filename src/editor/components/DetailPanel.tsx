@@ -3,6 +3,7 @@ import { ACC, ACC1, ACC7, BG, INK, INK2, LINE } from '../constants';
 import type {
   PanelAction, PanelBanner, PanelContent, PanelListItem, PanelNote, PanelRow, PanelSide, PanelStep,
 } from '../panel';
+import { PARCEL_COLORS } from '../constants';
 import Icon from './Icon';
 
 /** Frame geometry for the panel: bottom sheet on phones, right column on wide layouts. */
@@ -47,9 +48,11 @@ export default function DetailPanel({ frame, pc, phone, sheet }: { frame: PanelF
         {pc.note && <Note n={pc.note} />}
         {pc.scale && <ScaleForm key={pc.scale.measured ?? 'none'} measured={pc.scale.measured} onApply={pc.scale.onApply} />}
         {pc.actions && <ActionRow actions={pc.actions} />}
+        {pc.colors && <ColorPicker c={pc.colors} />}
         {pc.rows && <InfoRows title={pc.rowsTitle} rows={pc.rows} />}
         {pc.notes && <Notes n={pc.notes} />}
         {pc.list && <ParcelList items={pc.list} />}
+        {pc.bg && <BgSection bg={pc.bg} />}
       </div>
     </div>
   );
@@ -188,6 +191,69 @@ function ScaleForm({ measured, onApply }: { measured: number | null; onApply: (r
         </div>
       </div>
       {ok && <div style={{ fontSize: 13, color: INK2, ...tabular }}>Ölçek çarpanı: ×{(v / measured!).toFixed(4).replace('.', ',')} · alanlar ×{((v / measured!) ** 2).toFixed(4).replace('.', ',')}</div>}
+    </div>
+  );
+}
+
+/** Parcel colour swatches; the first one clears the colour (default grey). */
+function ColorPicker({ c }: { c: NonNullable<PanelContent['colors']> }) {
+  const sw = (hex: string | null, name: string) => {
+    const on = c.value === hex;
+    return (
+      <button
+        key={name}
+        type="button"
+        onClick={() => c.onPick(hex)}
+        aria-label={name}
+        aria-pressed={on}
+        title={name}
+        style={{ width: 36, height: 36, padding: 0, cursor: 'pointer', background: hex ?? '#f0eeee', border: '1px solid ' + LINE, outline: on ? '3px solid ' + ACC : 'none', outlineOffset: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: INK2 }}
+      >
+        {hex == null && <Icon name="icon-x" size={14} />}
+      </button>
+    );
+  };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={{ ...overline, color: INK2, paddingBottom: 6, borderBottom: '2px solid ' + LINE }}>Renk</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+        {sw(null, 'Renksiz')}
+        {PARCEL_COLORS.map((x) => sw(x.hex, x.name))}
+      </div>
+    </div>
+  );
+}
+
+const OPACITIES = [1, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2];
+
+/** Background image operations (collapsed by default); the small combo sets the image opacity. */
+function BgSection({ bg }: { bg: NonNullable<PanelContent['bg']> }) {
+  const [open, setOpen] = useState(false);
+  const op = bg.opacity;
+  const opts = op != null && !OPACITIES.includes(op) ? [...OPACITIES, op].sort((a, b) => b - a) : OPACITIES;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ ...overline, color: INK2, paddingBottom: 6, borderBottom: '2px solid ' + LINE, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 0, border: 'none', background: 'transparent', color: 'inherit', font: 'inherit', letterSpacing: 'inherit', textTransform: 'inherit', cursor: 'pointer' }}>
+          <Icon name="icon-chevron-right" size={16} style={{ transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s' }} />
+          <span>Arkaplan</span>
+        </button>
+        {open && op != null && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, textTransform: 'none', letterSpacing: 0, fontWeight: 600 }}>
+            Saydamlık
+            <select
+              value={op}
+              onChange={(e) => bg.onOpacity(parseFloat(e.target.value))}
+              onPointerDown={(e) => e.stopPropagation()}
+              aria-label="Arkaplan saydamlığı"
+              style={{ height: 28, padding: '0 4px', border: '1px solid ' + LINE, background: '#fff', color: INK, font: 'inherit', fontSize: 13, fontWeight: 600 }}
+            >
+              {opts.map((v) => <option key={v} value={v}>%{Math.round(v * 100)}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      {open && <ActionRow actions={bg.actions} />}
     </div>
   );
 }

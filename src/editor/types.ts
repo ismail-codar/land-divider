@@ -21,6 +21,8 @@ export interface Parcel {
   h: number;
   /** Free-text notes. */
   notes?: string;
+  /** Fill colour (hex from PARCEL_COLORS); default alternating grey when absent. */
+  color?: string;
 }
 
 export interface Edge { k: string; a: string; b: string; ps: string[] }
@@ -177,6 +179,7 @@ export interface EditorActions {
   mergeSelected(id: string): void;
   renameParcel(id: string, name: string): void;
   setParcelNotes(id: string, notes: string): void;
+  setParcelColor(id: string, color: string | null): void;
   /** Only present when the host can delete the land. */
   deleteLand?: () => void;
   makeCorner(id: string): void;
@@ -186,6 +189,8 @@ export interface EditorActions {
   editBg(mode: BgEditMode): void;
   updateBg(patch: Partial<BgImage>, label: string): void;
   removeBg(): void;
+  /** Downloads the background image as a file. */
+  saveBg(): void;
   pickModel(): void;
   selectModel(id: string): void;
   updateModel(id: string, patch: Partial<Model3D>, label: string): void;

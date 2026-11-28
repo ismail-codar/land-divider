@@ -118,7 +118,7 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
         M('icon-ruler', 'Sınır uzunlukları', act.toggleLengths, { checked: st.showLengths }),
         M('icon-scan', 'Araziye sığdır', act.doFit),
         scaleItem,
-        ...bgItems(),
+        ...(st.empty ? bgItems() : []),
         modelItem,
       ],
     };
@@ -132,7 +132,7 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
       scaleItem,
       M('icon-tag', 'Alan etiketleri', act.toggleAreas, { checked: st.showAreas }),
       M('icon-ruler', 'Sınır uzunlukları', act.toggleLengths, { checked: st.showLengths }),
-      ...bgItems(),
+      ...(st.empty ? bgItems() : []),
       modelItem,
       M('icon-file-down', 'Dışa aktar', act.exportPdf, { sub: 'PDF pafta · arazi verisini içerir' }),
       M('icon-file-up', 'İçe aktar', act.importFile, { sub: 'Dışa aktarılmış PDF · yeni arazi olarak açılır' }),

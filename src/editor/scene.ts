@@ -1,5 +1,5 @@
 // Builds the drawable map scene (SVG primitives + HTML overlays) from editor state.
-import { ACC, ACC1, ACC7, BAD, BG, FILLS, INK, INK2, LINE, LOCKED, POS, POSB, WRN, WRNB } from './constants';
+import { ACC, ACC1, ACC7, BAD, BG, INK, INK2, LINE, LOCKED, POS, POSB, WRN, WRNB, isParcelColor, parcelFill } from './constants';
 import { fA, fD, fL, initials } from './format';
 import { cen, hyp, pts, sArea } from './geometry';
 import {
@@ -114,7 +114,7 @@ export function buildScene(st: EditorState, P: Projector, E: EdgeMap, areas: Rec
       }
       walls.sort((x, y) => x.d - y.d).forEach((w) => o.faces.push(w));
       const top = r.map((id) => P(V[id].x, V[id].y, p.h));
-      o.faces.push({ pts: pstr(top), fill: isSel ? ACC1 : FILLS[p.num % 3], stroke: isSel ? ACC : INK2, sw: isSel ? 2.5 : 1, op: SOLID });
+      o.faces.push({ pts: pstr(top), fill: isSel && !isParcelColor(p.color) ? ACC1 : parcelFill(p), stroke: isSel ? ACC : INK2, sw: isSel ? 2.5 : 1, op: SOLID });
       const c = cen(pts(V, r));
       lab(p, P(c.x, c.y, p.h));
     });
@@ -125,7 +125,12 @@ export function buildScene(st: EditorState, P: Projector, E: EdgeMap, areas: Rec
   const op = st.bg && !st.bg.hidden ? 0.35 : 1;
   st.parcels.forEach((p) => {
     const isSel = (sel && sel.type === 'parcel' && sel.id === p.id) || (st.split && st.split.pid === p.id);
-    o.polys.push({ pts: pstr(p.ring.map((id) => P(V[id].x, V[id].y))), fill: isSel ? ACC1 : FILLS[p.num % 3], op: isSel ? Math.max(op, 0.6) : op });
+    const q = pstr(p.ring.map((id) => P(V[id].x, V[id].y)));
+    if (isSel && isParcelColor(p.color)) {
+      // Coloured parcel keeps its colour; selection is a tint on top.
+      o.polys.push({ pts: q, fill: p.color!, op: Math.max(op, 0.7) });
+      o.polys.push({ pts: q, fill: ACC1, op: 0.45 });
+    } else o.polys.push({ pts: q, fill: isSel ? ACC1 : parcelFill(p), op: isSel ? Math.max(op, 0.6) : op });
   });
 
   // Edges (vertices touched by the active drag are highlighted).

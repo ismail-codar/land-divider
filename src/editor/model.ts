@@ -309,6 +309,7 @@ export function diffStyle(d: number, tgt: number | null) {
 
 export function panelKind(st: EditorState): PanelKind {
   if (st.tool === 'draw') return 'draw';
+  if (st.tool === 'pen') return 'pen';
   if (st.tool === 'split' && st.split && st.split.pid) return 'split';
   if (st.addPrev) return 'addv';
   if (st.drag) return 'drag';

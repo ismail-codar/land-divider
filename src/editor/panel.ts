@@ -3,6 +3,7 @@ import { ACC, ACC7, BAD, BG, INK, INK2, LINE, MUTED, POS, POSB, WRN, WRNB } from
 import { fA, fD, fDn, fL } from './format';
 import { hyp, sArea } from './geometry';
 import type { SplitCheck } from './model';
+import { penPreview } from './pen';
 import { diffStyle, edgeDraggable, edgeInfo, edgeName, neighborsOfV, vLocked, vName } from './model';
 import type { EdgeMap, EditorActions, EditorState, PanelKind } from './types';
 
@@ -89,6 +90,27 @@ export function buildPanel(
       actions: [
         secondary('icon-x', 'İptal', act.exitTool),
         { ...primary('icon-check', 'Araziyi Tamamla', act.finishDraw, 1.6), op: st.drawPts.length >= 3 ? 1 : 0.45 },
+      ],
+    };
+  }
+
+  if (kind === 'pen') {
+    const r = penPreview(st), n = st.penStrokes.length;
+    return {
+      ...base,
+      kicker: 'Kalem',
+      title: n + ' çizgi',
+      value: r.added ? '+' + r.added + ' parsel' : '—',
+      note: r.added && !r.ok
+        ? { icon: 'icon-triangle-alert', fg: BAD, text: r.msg }
+        : {
+          icon: 'icon-info', fg: INK2,
+          text: r.ok ? 'Önizlemeyi kontrol edin; çizgiler sınırlarla ve birbirleriyle kesiştikleri yerden bölünür.' : r.msg,
+        },
+      actions: [
+        secondary('icon-x', 'İptal', act.exitTool),
+        secondary('icon-undo-2', 'Son çizgi', act.undoPen, 1, !n),
+        { ...primary('icon-check', 'Parsellere Ayır', act.applyPen, 1.6), op: r.ok ? 1 : 0.45 },
       ],
     };
   }

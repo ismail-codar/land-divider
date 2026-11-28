@@ -5,6 +5,7 @@ import { cen, hyp, pts, sArea } from './geometry';
 import {
   addPrevPt, buildSplit, edgeDraggable, edgeInfo, isLockedEdge, neighborsOfV, order3d, proj, splitCheck,
 } from './model';
+import { penPreview } from './pen';
 import type { EdgeMap, EditorState, Parcel, Projector, Pt } from './types';
 
 export interface SceneFace { pts: string; fill: string; stroke: string; sw: number; op?: number }
@@ -287,6 +288,31 @@ export function buildScene(st: EditorState, P: Projector, E: EdgeMap, areas: Rec
         const c2 = cen(pts(r.V, ring)), q = P(c2.x, c2.y);
         chip({ x: q.x, y: q.y + 22 }, '≈ ' + fA(Math.abs(sArea(pts(r.V, ring)))), 'icon-square-dashed', ACC7, ACC1, ACC);
       });
+    }
+  }
+
+  // Pen preview: cut faces, strokes, joints and the stroke being drawn.
+  if (st.tool === 'pen') {
+    const r = penPreview(st), NV = r.verts;
+    r.faces.forEach((f) => {
+      const ring = f.ring.map((id) => P(NV[id].x, NV[id].y));
+      o.polys.push({ pts: pstr(ring), fill: f.bad ? '#fbe5e0' : ACC1, op: 0.95 });
+    });
+    r.loose.forEach(([a, b]) => ln(P(a.x, a.y), P(b.x, b.y), LOCKED, 2, '4 5'));
+    const col = r.ok || !r.added ? ACC : BAD;
+    st.penStrokes.forEach((s) => {
+      const q = s.map((p) => P(p.x, p.y));
+      for (let i = 0; i + 1 < q.length; i++) ln(q[i], q[i + 1], col, 3);
+      q.forEach((p, i) => (i === 0 || i === q.length - 1 ? dot(p, 10, BG, col, 2) : dot(p, 6, col, 'none', 0)));
+    });
+    r.joints.forEach((p) => dot(P(p.x, p.y), 12, col, BG, 2));
+    r.faces.forEach((f) => {
+      const c = cen(pts(NV, f.ring)), q = P(c.x, c.y);
+      chip(q, '≈ ' + fA(f.area), f.bad ? 'icon-triangle-alert' : 'icon-square-dashed', f.bad ? BAD : ACC7, f.bad ? '#fbe5e0' : ACC1, f.bad ? BAD : ACC);
+    });
+    if (st.penLive && st.penLive.length > 1) {
+      const q = st.penLive.map((p) => P(p.x, p.y));
+      for (let i = 0; i + 1 < q.length; i++) ln(q[i], q[i + 1], INK, 2.5);
     }
   }
 

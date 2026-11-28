@@ -101,6 +101,7 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
     ];
   };
 
+  const scaleItem = M('icon-ruler', 'Yeniden ölçeklendir', () => act.setTool('scale'), { sub: 'Bir çizgi çizip gerçek uzunluğunu girin' });
   const modelItem = M('icon-box', '3D model ekle', act.pickModel, { sub: '.glb dosyası · haritaya sürükleyip bırakabilirsiniz' });
 
   if (kind === 'view') {
@@ -113,6 +114,7 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
         M('icon-tag', 'Alan etiketleri', act.toggleAreas, { checked: st.showAreas }),
         M('icon-ruler', 'Sınır uzunlukları', act.toggleLengths, { checked: st.showLengths }),
         M('icon-scan', 'Araziye sığdır', act.doFit),
+        scaleItem,
         ...bgItems(),
         modelItem,
       ],
@@ -124,6 +126,7 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
     title: landName,
     items: [
       M('icon-scan', 'Araziye sığdır', act.doFit),
+      scaleItem,
       M('icon-tag', 'Alan etiketleri', act.toggleAreas, { checked: st.showAreas }),
       M('icon-ruler', 'Sınır uzunlukları', act.toggleLengths, { checked: st.showLengths }),
       ...bgItems(),

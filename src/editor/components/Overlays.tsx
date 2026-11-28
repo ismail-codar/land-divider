@@ -1,4 +1,6 @@
 // Transient layers above the canvas: snackbar, action menu, merge confirmation.
+import { useState } from 'react';
+import { fL } from '../format';
 import { ACC, ACC1, ACC7, BG, INK, INK2, LINE, SHADOW_LG } from '../constants';
 import type { MenuContent } from '../menu';
 import Icon from './Icon';
@@ -69,6 +71,47 @@ export function MergeConfirm({ c, onCancel, onConfirm }: { c: ConfirmView; onCan
           <div onClick={onCancel} style={{ ...btn, border: '1px solid ' + LINE }}>İptal</div>
           <div onClick={onConfirm} className="ac-accent" style={{ ...btn, gap: 8, background: ACC, color: BG }}>
             <Icon name="icon-merge" size={18} />Birleştir
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Asks for the real length of a ruler whose end point was moved; cancel puts the end point back. */
+export function RulerDialog({ title, measured, previous, onCancel, onApply }: { title: string; measured: number; previous: number; onCancel: () => void; onApply: (len: number) => void }) {
+  const [txt, setTxt] = useState(previous.toFixed(2).replace('.', ','));
+  const v = parseFloat(txt.replace(',', '.')), ok = Number.isFinite(v) && v > 0;
+  const btn = { flex: 1, display: 'flex', alignItems: 'center', height: 48, padding: '0 14px', fontWeight: 800, cursor: 'pointer' } as const;
+  const go = () => ok && onApply(v);
+  return (
+    <div onClick={onCancel} style={{ position: 'absolute', inset: 0, background: 'rgba(45,43,43,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 380, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 12, padding: 20, background: BG, border: '1px solid ' + LINE, borderTop: '3px solid ' + ACC, boxShadow: SHADOW_LG }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Icon name="icon-ruler" size={20} style={{ color: ACC }} />
+          <div style={{ fontSize: 18, fontWeight: 800 }}>{title} · yeni uzunluk</div>
+        </div>
+        <div style={{ fontSize: 14, color: INK2, fontVariantNumeric: 'tabular-nums', textWrap: 'pretty' }}>Çizgi şu an {fL(measured)} ölçüyor (önceki: {fL(previous)}). Gerçek uzunluğu girin; arazi buna göre yeniden ölçeklenir.</div>
+        <div style={{ display: 'flex', alignItems: 'center', border: '1px solid ' + LINE, background: '#fff' }}>
+          <input
+            autoFocus
+            inputMode="decimal"
+            value={txt}
+            aria-label="Gerçek uzunluk (metre)"
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setTxt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') go();
+              else if (e.key === 'Escape') onCancel();
+            }}
+            style={{ flex: 1, minWidth: 0, height: 46, padding: '0 12px', border: 'none', outline: 'none', background: 'transparent', color: INK, font: 'inherit', fontSize: 16, fontVariantNumeric: 'tabular-nums' }}
+          />
+          <span style={{ padding: '0 12px', color: INK2, fontWeight: 600 }}>m</span>
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+          <div onClick={onCancel} style={{ ...btn, border: '1px solid ' + LINE }}>İptal</div>
+          <div onClick={go} className="ac-accent" style={{ ...btn, gap: 8, background: ACC, color: BG, opacity: ok ? 1 : 0.45 }}>
+            <Icon name="icon-check" size={18} />Uygula
           </div>
         </div>
       </div>

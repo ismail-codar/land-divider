@@ -31,7 +31,7 @@ export type SelType = 'parcel' | 'edge' | 'vertex';
 export interface Selection { type: SelType; id: string }
 export interface Hover extends Selection { k: string }
 
-export type Tool = 'select' | 'addv' | 'split' | 'draw' | 'pen';
+export type Tool = 'select' | 'addv' | 'split' | 'draw' | 'pen' | 'scale';
 export type ToolId = Tool | 'view' | 'more';
 export type SheetLevel = 'collapsed' | 'half' | 'full';
 export type MenuKind = 'parcel' | 'edge' | 'vertex' | 'neighbors' | 'view' | 'top';
@@ -53,7 +53,9 @@ export interface SplitPoint extends Pt { vid?: string; edge?: string }
 export interface SplitState { pid: string | null; p1: SplitPoint | null; p2: SplitPoint | null; cur: number }
 
 export interface AddPreview { key: string; t: number }
-export interface HistoryEntry { verts: Verts; parcels: Parcel[]; land: string[]; bg: BgImage | null; models: Model3D[]; label: string }
+/** Persistent scale reference line (world units) with a title; kept after rescaling and can be selected to rescale again. */
+export interface Ruler { id: string; title: string; a: Pt; b: Pt }
+export interface HistoryEntry { verts: Verts; parcels: Parcel[]; land: string[]; bg: BgImage | null; models: Model3D[]; rulers: Ruler[]; label: string }
 
 /** Background image in world units: full image at (x, y) with width w, rotated by rot (rad) about its center; crop = visible fractions of it. */
 export interface BgImage {
@@ -107,6 +109,7 @@ export interface LandModel {
   nextV: number;
   bg?: BgImage | null;
   models?: Model3D[];
+  rulers?: Ruler[];
 }
 
 export interface EditorState extends LandModel {
@@ -118,6 +121,8 @@ export interface EditorState extends LandModel {
   /** Pen tool: simplified free-hand strokes not yet applied, and the stroke being drawn. */
   penStrokes: Pt[][];
   penLive: Pt[] | null;
+  /** Scale tool: the (up to two) points of the reference line. */
+  scalePts: Pt[];
   empty: boolean;
   view: View;
   t3d: number;
@@ -139,12 +144,16 @@ export interface EditorState extends LandModel {
   bgEdit: BgEditMode | null;
   /** Selected 3D model (shows its move / rotate / scale handles); independent of `sel`. */
   modelSel: string | null;
+  /** Selected scale ruler (its panel offers renaming, rescaling and deleting). */
+  rulerSel: string | null;
+  /** A ruler end point was moved: asks for the new real length (cancel restores `before`). */
+  rulerAsk: { id: string; before: Ruler } | null;
   W: number;
   H: number;
 }
 
 /** What the detail panel / bottom sheet is currently about. */
-export type PanelKind = 'draw' | 'pen' | 'split' | 'addv' | 'drag' | 'model' | SelType | 'none';
+export type PanelKind = 'draw' | 'pen' | 'split' | 'addv' | 'drag' | 'model' | 'ruler' | 'scale' | SelType | 'none';
 
 /** Projected screen point; `d` is the depth used for 3D painter ordering. */
 export interface ScreenPt extends Pt { d: number }
@@ -190,6 +199,12 @@ export interface EditorActions {
   doSplit(): void;
   finishDraw(): void;
   applyPen(): void;
+  /** Rescales the whole land so the reference line measures `realLen` metres. */
+  applyScale(realLen: number): void;
+  resetScale(): void;
+  renameRuler(id: string, title: string): void;
+  removeRuler(id: string): void;
+  rescaleRuler(id: string, realLen: number): void;
   undoPen(): void;
   clearPen(): void;
   newLand(): void;

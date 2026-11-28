@@ -316,6 +316,23 @@ export function buildScene(st: EditorState, P: Projector, E: EdgeMap, areas: Rec
     }
   }
 
+  (st.rulers ?? []).forEach((r) => {
+    const a = P(r.a.x, r.a.y), b = P(r.b.x, r.b.y), on = r.id === st.rulerSel, col = on ? ACC : ACC7;
+    ln(a, b, col, on ? 3.5 : 2.5, '10 5');
+    dot(a, on ? 12 : 8, BG, col, on ? 3 : 2);
+    dot(b, on ? 12 : 8, BG, col, on ? 3 : 2);
+    chip({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 18 }, r.title + ' · ' + fL(hyp(r.a, r.b)), 'icon-ruler', ACC7, ACC1, ACC);
+  });
+  if (st.tool === 'scale' && st.scalePts.length) {
+    const q = st.scalePts.map((p) => P(p.x, p.y));
+    if (q.length === 2) {
+      ln(q[0], q[1], ACC, 3);
+      const m = hyp(st.scalePts[0], st.scalePts[1]);
+      chip({ x: (q[0].x + q[1].x) / 2, y: (q[0].y + q[1].y) / 2 - 20 }, fL(m), 'icon-ruler', ACC7, ACC1, ACC);
+    }
+    q.forEach((p) => dot(p, 12, BG, ACC, 3));
+  }
+
   // Parcel labels on top.
   st.parcels.forEach((p) => {
     const c = cen(pts(V, p.ring));

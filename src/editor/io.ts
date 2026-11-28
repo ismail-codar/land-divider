@@ -2,7 +2,7 @@
 import { ACC, FILLS, INK, INK2 } from './constants';
 import { fA, fDn } from './format';
 import { cen, pts, sArea, validate } from './geometry';
-import type { BgImage, LandModel, Parcel, VertexConstraint, Verts } from './types';
+import type { BgImage, LandModel, Ruler, Parcel, VertexConstraint, Verts } from './types';
 
 const FORMAT = 'land-divider';
 const VERSION = 1;
@@ -66,6 +66,18 @@ function readParcels(raw: unknown, V: Verts): Parcel[] {
   });
 }
 
+function readRulers(raw: unknown): Ruler[] {
+  if (!Array.isArray(raw)) return [];
+  const pt = (v: unknown) => (isObj(v) && typeof v.x === 'number' && Number.isFinite(v.x) && typeof v.y === 'number' && Number.isFinite(v.y) ? { x: v.x, y: v.y } : null);
+  const out: Ruler[] = [];
+  raw.forEach((r, i) => {
+    if (!isObj(r)) return;
+    const a = pt(r.a), b = pt(r.b);
+    if (a && b) out.push({ id: str(r.id) || 'R' + (i + 1), title: str(r.title, 'Ölçek çizgisi').slice(0, 60) || 'Ölçek çizgisi', a, b });
+  });
+  return out;
+}
+
 function readBg(raw: unknown): BgImage | null {
   if (raw == null || !isObj(raw)) return null;
   const o = raw as Record<string, unknown>;
@@ -118,7 +130,7 @@ export function fromProject(text: string): { name: string; land: LandModel } {
     const nextNum = Math.max(typeof L.nextNum === 'number' && Number.isInteger(L.nextNum) ? L.nextNum : 1, ...parcels.map((p) => p.num + 1));
     return {
       name: str(f.name).trim() || 'İçe aktarılan arazi',
-      land: { verts, parcels, land, orient, landArea: Math.abs(la), cx: c.x, cy: c.y, nextNum, nextV, bg: readBg(L.bg) },
+      land: { verts, parcels, land, orient, landArea: Math.abs(la), cx: c.x, cy: c.y, nextNum, nextV, bg: readBg(L.bg), rulers: readRulers(L.rulers) },
     };
   } catch (e) {
     if (e instanceof ImportError) throw e;

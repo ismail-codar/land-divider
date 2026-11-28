@@ -45,6 +45,7 @@ export default function DetailPanel({ frame, pc, phone, sheet }: { frame: PanelF
         {pc.sides && <SideList sides={pc.sides} />}
         {pc.steps && <StepBar steps={pc.steps} />}
         {pc.note && <Note n={pc.note} />}
+        {pc.scale && <ScaleForm key={pc.scale.measured ?? 'none'} measured={pc.scale.measured} onApply={pc.scale.onApply} />}
         {pc.actions && <ActionRow actions={pc.actions} />}
         {pc.rows && <InfoRows title={pc.rowsTitle} rows={pc.rows} />}
         {pc.notes && <Notes n={pc.notes} />}
@@ -154,6 +155,39 @@ function ActionRow({ actions }: { actions: PanelAction[] }) {
           <span>{a.label}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Real-length field of the scale tool; Enter or the button applies it. */
+function ScaleForm({ measured, onApply }: { measured: number | null; onApply: (realLen: number) => void }) {
+  const [txt, setTxt] = useState('');
+  const v = parseFloat(txt.replace(',', '.'));
+  const ok = measured != null && Number.isFinite(v) && v > 0;
+  const go = () => ok && onApply(v);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, opacity: measured != null ? 1 : 0.45 }}>
+      <div style={{ ...overline, color: INK2 }}>Gerçek uzunluk</div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', border: '1px solid ' + LINE, background: '#fff', minWidth: 0 }}>
+          <input
+            inputMode="decimal"
+            disabled={measured == null}
+            value={txt}
+            placeholder="örn. 125,5"
+            aria-label="Gerçek uzunluk (metre)"
+            onPointerDown={(e) => e.stopPropagation()}
+            onChange={(e) => setTxt(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && go()}
+            style={{ flex: 1, minWidth: 0, height: 46, padding: '0 12px', border: 'none', outline: 'none', background: 'transparent', color: INK, font: 'inherit', fontSize: 16, ...tabular }}
+          />
+          <span style={{ padding: '0 12px', color: INK2, fontWeight: 600 }}>m</span>
+        </div>
+        <div role="button" onClick={go} className="ac-dim" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 48, padding: '0 16px', cursor: ok ? 'pointer' : 'default', fontWeight: 800, fontSize: 14, background: ACC, color: BG, opacity: ok ? 1 : 0.45 }}>
+          <Icon name="icon-check" size={18} />Uygula
+        </div>
+      </div>
+      {ok && <div style={{ fontSize: 13, color: INK2, ...tabular }}>Ölçek çarpanı: ×{(v / measured!).toFixed(4).replace('.', ',')} · alanlar ×{((v / measured!) ** 2).toFixed(4).replace('.', ',')}</div>}
     </div>
   );
 }

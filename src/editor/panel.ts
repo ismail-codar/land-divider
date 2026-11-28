@@ -33,6 +33,8 @@ export interface PanelContent {
   notes: { key: string; value: string; onSave: (text: string) => void } | null;
   rowsTitle: string;
   list: PanelListItem[] | null;
+  /** Scale tool form: measured length of the reference line and the apply callback. */
+  scale: { measured: number | null; onApply: (realLen: number) => void } | null;
 }
 
 const primary = (icon: string, label: string, onClick: () => void, flex?: number): PanelAction =>
@@ -52,7 +54,7 @@ export function buildPanel(
 ): PanelContent {
   const base: PanelContent = {
     kicker: '', kc: INK2, title: '', value: '', valueSub: '', banner: null, sides: null,
-    steps: null, note: null, actions: null, rows: null, notes: null, rowsTitle: '', list: null,
+    steps: null, note: null, actions: null, rows: null, notes: null, rowsTitle: '', list: null, scale: null,
   };
 
   const side = (pid: string): PanelSide => {
@@ -81,6 +83,40 @@ export function buildPanel(
         secondary('icon-x', 'İptal', act.exitTool),
         { ...primary('icon-check', 'Araziyi Tamamla', act.finishDraw, 1.6), op: st.drawPts.length >= 3 ? 1 : 0.45 },
       ],
+    };
+  }
+
+  if (kind === 'scale') {
+    const sp = st.scalePts, m = sp.length === 2 ? hyp(sp[0], sp[1]) : null;
+    return {
+      ...base,
+      kicker: 'Yeniden ölçeklendir',
+      title: sp.length === 2 ? 'Çizgi hazır' : sp.length === 1 ? 'İkinci noktayı seçin' : 'Birinci noktayı seçin',
+      value: m != null ? fL(m) : '—',
+      valueSub: m != null ? 'şu an ölçülen' : '',
+      note: { icon: 'icon-info', fg: INK2, text: m != null ? 'Çizginin gerçek uzunluğunu girin; tüm sınırlar ve alanlar buna göre yeniden hesaplanır.' : 'Bilinen bir mesafenin iki ucuna dokunun (ör. bir kenar ya da pafta ölçeği).' },
+      scale: { measured: m, onApply: act.applyScale },
+      actions: [
+        secondary('icon-x', 'İptal', act.exitTool),
+        secondary('icon-undo-2', 'Çizgiyi sıfırla', act.resetScale, 1, !sp.length),
+      ],
+    };
+  }
+
+  if (kind === 'ruler') {
+    const r = st.rulers?.find((x) => x.id === st.rulerSel);
+    if (!r) return base;
+    const m = hyp(r.a, r.b);
+    return {
+      ...base,
+      kicker: 'Ölçek çizgisi',
+      title: r.title,
+      onRename: (n) => act.renameRuler(r.id, n),
+      value: fL(m),
+      valueSub: 'çizgi uzunluğu',
+      note: { icon: 'icon-info', fg: INK2, text: 'Gerçek uzunluğu değiştirip uygulayarak araziyi yeniden ölçeklendirebilirsiniz.' },
+      scale: { measured: m, onApply: (len) => act.rescaleRuler(r.id, len) },
+      actions: [secondary('icon-trash-2', 'Çizgiyi sil', () => act.removeRuler(r.id))],
     };
   }
 

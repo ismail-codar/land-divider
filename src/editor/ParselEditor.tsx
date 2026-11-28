@@ -4,7 +4,7 @@
 import { Component, createRef, lazy, Suspense, type ChangeEvent, type DragEvent, type MouseEvent, type PointerEvent } from 'react';
 import { ACC, ACC1, ACC7, BAD, BG, DISABLED, INK, ZOOM_MAX, ZOOM_MIN } from './constants';
 import { fA, fDn, fL } from './format';
-import { K, areasOf, cen, clamp, ease, hyp, insertOnEdge, mergeRings, pip, pts, sArea, segD, validate } from './geometry';
+import { K, areasOf, cen, clamp, ease, hyp, insertOnEdge, landBox, mergeRings, pip, pts, sArea, segD, validate } from './geometry';
 import { fitView, lay, levels, sheetH, type Layout } from './layout';
 import { buildMenu } from './menu';
 import { baseZ, groundInverse, memoryAssets, screenHull } from './models';
@@ -71,7 +71,7 @@ export interface ParselEditorProps {
 
 /** In-flight pointer gesture (kept outside React state: it changes on every move). */
 interface Gesture {
-  type: 'pending' | 'done' | 'splitPlace' | 'pen' | 'addPrev' | 'blocked' | 'pan' | 'orbit' | 'vdrag' | 'edrag' | 'rdrag' | 'pinch';
+  type: 'pending' | 'done' | 'splitPlace' | 'pen' | 'addPrev' | 'blocked' | 'pan' | 'orbit' | 'vdrag' | 'edrag' | 'rdrag' | 'xdrag' | 'pinch';
   x0?: number;
   y0?: number;
   lx?: number;
@@ -86,6 +86,8 @@ interface Gesture {
   /** Ruler under the press (and which part of it) / the ruler as it was when its drag began. */
   rh?: { id: string; part: 'a' | 'b' | 'body' } | null;
   r0?: Ruler;
+  /** Move / resize-all drag: mode, scale anchor / grabbed corner (world) and the geometry when the drag began. */
+  xf?: { mode: 'move' | 'scale'; anchor?: Pt; c0?: Pt; base: XfBase };
   /** Split placement: which endpoint (1 / 2) is being placed. */
   slot?: number;
   /** Pinch: start distance, midpoint and view. */
@@ -93,6 +95,8 @@ interface Gesture {
   m0?: Pt;
   v0?: View;
 }
+
+interface XfBase { verts: Verts; rulers: Ruler[]; models: Model3D[]; cx: number; cy: number }
 
 /** Bottom-sheet drag in progress. */
 interface SheetDrag { y0: number; h0: number; t0: number; moved: boolean }
@@ -110,7 +114,7 @@ const SHEET_ORDER: SheetLevel[] = ['collapsed', 'half', 'full'];
 const landAreaOf = (st: Pick<EditorState, 'verts' | 'land'>) => Math.abs(sArea(pts(st.verts, st.land)));
 /** Undo snapshot of everything history covers. */
 const snap = (s: EditorState, label: string, o?: Partial<HistoryEntry>): HistoryEntry =>
-  ({ verts: s.verts, parcels: s.parcels, land: s.land, bg: s.bg ?? null, models: s.models ?? [], rulers: s.rulers ?? [], label, ...o });
+  ({ verts: s.verts, parcels: s.parcels, land: s.land, bg: s.bg ?? null, models: s.models ?? [], rulers: s.rulers ?? [], cx: s.cx, cy: s.cy, label, ...o });
 
 export default class ParselEditor extends Component<ParselEditorProps, EditorState> {
   /** Editor that last got a pointer press; keyboard shortcuts go only to it (the design doc shows several). */
@@ -176,7 +180,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
   componentDidUpdate(_: ParselEditorProps, prev: EditorState) {
     const s = this.state;
     if (s.verts !== prev.verts && s.land.length && landAreaOf(s) !== s.landArea) this.setState({ landArea: landAreaOf(s) });
-    if (this.navReady && (s.verts !== prev.verts || s.parcels !== prev.parcels || s.land !== prev.land || s.bg !== prev.bg || s.models !== prev.models || s.rulers !== prev.rulers)) this.props.onLandChange?.(this.landOf());
+    if (this.navReady && (s.verts !== prev.verts || s.parcels !== prev.parcels || s.land !== prev.land || s.bg !== prev.bg || s.models !== prev.models || s.rulers !== prev.rulers || s.parcelOpacity !== prev.parcelOpacity)) this.props.onLandChange?.(this.landOf());
     const nav = this.props.nav;
     if (!nav || !this.navReady || this.applying) return;
     const urlKey = navKey(nav);
@@ -226,7 +230,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
 
   landOf(st: EditorState = this.state): LandModel {
     const { verts, parcels, land, orient, cx, cy, nextNum, nextV } = st;
-    return { verts, parcels, land, orient, landArea: landAreaOf(st), cx, cy, nextNum, nextV, bg: st.bg ?? null, models: st.models ?? [], rulers: st.rulers ?? [] };
+    return { verts, parcels, land, orient, landArea: landAreaOf(st), cx, cy, nextNum, nextV, bg: st.bg ?? null, models: st.models ?? [], rulers: st.rulers ?? [], parcelOpacity: st.parcelOpacity ?? 1 };
   }
 
   selValid(sel: Selection, st: EditorState) {
@@ -416,7 +420,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     const e = s.undo[s.undo.length - 1];
     this.setState({
       undo: s.undo.slice(0, -1), redo: [...s.redo, snap(s, e.label)],
-      verts: e.verts, parcels: e.parcels, land: e.land, bg: e.bg, models: e.models, rulers: e.rulers, rulerSel: null, drag: null, split: null, addPrev: null, tool: 'select', sel: keepSel(s.sel, e.parcels),
+      verts: e.verts, parcels: e.parcels, land: e.land, bg: e.bg, models: e.models, rulers: e.rulers, cx: e.cx, cy: e.cy, rulerSel: null, drag: null, split: null, addPrev: null, tool: 'select', sel: keepSel(s.sel, e.parcels),
     });
     this.showSnack(e.label + ' geri alındı', 'İleri Al', 'redo');
   };
@@ -427,7 +431,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     const e = s.redo[s.redo.length - 1];
     this.setState({
       redo: s.redo.slice(0, -1), undo: [...s.undo, snap(s, e.label)],
-      verts: e.verts, parcels: e.parcels, land: e.land, bg: e.bg, models: e.models, rulers: e.rulers, rulerSel: null, drag: null, sel: keepSel(s.sel, e.parcels),
+      verts: e.verts, parcels: e.parcels, land: e.land, bg: e.bg, models: e.models, rulers: e.rulers, cx: e.cx, cy: e.cy, rulerSel: null, drag: null, sel: keepSel(s.sel, e.parcels),
     });
     this.showSnack(e.label + ' yeniden uygulandı', 'Geri Al', 'undo');
   };
@@ -493,9 +497,19 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
   }
 
   onKey = (e: KeyboardEvent) => {
-    if (ParselEditor.active !== this || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (ParselEditor.active !== this || e.defaultPrevented || e.altKey) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    // Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo (not while a dialog is open or a drag is in progress).
+    if (e.ctrlKey || e.metaKey) {
+      const k = e.key.toLowerCase();
+      if (k !== 'z' && k !== 'y') return;
+      e.preventDefault();
+      if (this.g || this.state.rulerAsk || this.state.confirm) return;
+      if (k === 'y' || e.shiftKey) this.doRedo();
+      else this.doUndo();
+      return;
+    }
     const sel = this.state.sel, ms = this.state.modelSel;
     if ((e.key === 'Delete' || e.key === 'Backspace') && ms) {
       e.preventDefault();
@@ -688,6 +702,15 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       const rh = this.hitRuler(p.x, p.y, precise);
       if (rh && (rh.part !== 'body' || !this.g.hit || this.g.hit.type === 'parcel')) this.g.rh = rh;
     }
+    if (s.tool === 'xform' && s.t3d === 0 && !s.empty) {
+      const h = this.xformHit(p.x, p.y, precise);
+      if (h) {
+        this.g.type = 'xdrag';
+        this.g.xf = { ...h, base: { verts: s.verts, rulers: s.rulers ?? [], models: s.models ?? [], cx: s.cx, cy: s.cy } };
+        this.g.w0 = this.toWorld(p.x, p.y);
+        return;
+      }
+    }
     if (s.t3d === 0 && s.tool === 'pen' && !s.empty) {
       this.g.type = 'pen';
       this.setState({ penLive: [this.toWorld(p.x, p.y)] });
@@ -775,6 +798,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       const dx = p.x - g.lx!, dy = p.y - g.ly!;
       this.setState((s) => ({ yaw: s.yaw + dx * 0.008, tiltAmt: clamp(s.tiltAmt + dy * 0.003, 0.2, 0.7) }));
     } else if (g.type === 'rdrag') this.moveRuler(p);
+    else if (g.type === 'xdrag') this.moveXform(p);
     else if (g.type === 'vdrag') this.moveV(p);
     else if (g.type === 'edrag') this.moveE(p);
     else if (g.type === 'splitPlace') this.splitPlace(p.x, p.y, false);
@@ -809,6 +833,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     if (g.type === 'pending' && !g.moved) this.tap(g);
     if (g.type === 'vdrag' || g.type === 'edrag') this.endDrag();
     if (g.type === 'rdrag') this.endRulerDrag();
+    if (g.type === 'xdrag') this.endXform();
     if (g.type === 'splitPlace') this.setState((s) => ({ split: { ...s.split!, cur: s.split!.p1 && !s.split!.p2 ? 2 : s.split!.cur } }));
     if (g.type === 'pen') this.finishStroke();
     if (!this.ptrs.size) this.g = null;
@@ -835,6 +860,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     // A second finger cancels any edit and restores the geometry.
     if (g && (g.type === 'vdrag' || g.type === 'edrag') && s.drag) this.setState({ verts: s.drag.v0, parcels: s.drag.kind === 'edge' && s.drag.p0 ? s.drag.p0 : s.parcels, drag: null });
     if (g && g.type === 'rdrag' && g.r0) this.setRuler(g.r0);
+    if (g && g.type === 'xdrag' && g.xf) this.setState({ ...g.xf.base });
     clearTimeout(this.lpT);
     const [a, b] = [...this.ptrs.values()];
     this.g = { type: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, m0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, v0: { ...s.view } };
@@ -1134,6 +1160,45 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     this.showSnack(r.added + ' yeni parsel oluşturuldu', 'Geri Al', 'undo');
   };
 
+  // ---------- move / resize all polygons ----------
+  /** Corner handle (scale about the opposite corner) or the land's bounding box (move) under canvas point (x, y). */
+  xformHit(x: number, y: number, precise: boolean): { mode: 'move' | 'scale'; anchor?: Pt; c0?: Pt } | null {
+    const s = this.state, P = proj(s), b = landBox(s.verts, s.land);
+    const c: Pt[] = [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }];
+    for (let i = 0; i < 4; i++) {
+      const q = P(c[i].x, c[i].y);
+      if (Math.hypot(q.x - x, q.y - y) < (precise ? 16 : 28)) return { mode: 'scale', c0: c[i], anchor: c[(i + 2) % 4] };
+    }
+    const w = this.toWorld(x, y);
+    return w.x >= b.x0 && w.x <= b.x1 && w.y >= b.y0 && w.y <= b.y1 ? { mode: 'move' } : null;
+  }
+
+  moveXform(p: Pt) {
+    const g = this.g!, xf = g.xf!, w = this.toWorld(p.x, p.y), b = xf.base;
+    let T: (q: Pt) => Pt;
+    if (xf.mode === 'move') {
+      const dx = w.x - g.w0!.x, dy = w.y - g.w0!.y;
+      T = (q) => ({ x: q.x + dx, y: q.y + dy });
+    } else {
+      const a = xf.anchor!, f = clamp(hyp(w, a) / (hyp(xf.c0!, a) || 1), 0.05, 50);
+      T = (q) => ({ x: a.x + (q.x - a.x) * f, y: a.y + (q.y - a.y) * f });
+    }
+    const verts: Verts = {};
+    Object.entries(b.verts).forEach(([id, v]) => (verts[id] = { ...v, ...T(v) }));
+    const c = T({ x: b.cx, y: b.cy });
+    this.setState({
+      verts, cx: c.x, cy: c.y,
+      rulers: b.rulers.map((r) => ({ ...r, a: T(r.a), b: T(r.b) })),
+      models: b.models.map((m) => ({ ...m, ...T(m) })),
+    });
+  }
+
+  endXform() {
+    const xf = this.g!.xf, s = this.state;
+    if (!xf || s.verts === xf.base.verts) return;
+    this.setState({ undo: [...s.undo.slice(-40), snap(s, 'Poligonları taşıma / boyutlandırma', { ...xf.base })], redo: [] });
+  }
+
   // ---------- scale ----------
   setRuler(r: Ruler) {
     this.setState((s) => ({ rulers: (s.rulers ?? []).map((x) => (x.id === r.id ? r : x)) }));
@@ -1384,7 +1449,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       this.props.onLandCreated(sample(), 'Örnek arazi içe aktarıldı');
       return;
     }
-    this.setState({ ...sample(), models: [], rulers: [], rulerSel: null, modelSel: null, empty: false, tool: 'select', sel: null, undo: [], redo: [] }, () => this.doFit());
+    this.setState({ ...sample(), parcelOpacity: 1, models: [], rulers: [], rulerSel: null, modelSel: null, empty: false, tool: 'select', sel: null, undo: [], redo: [] }, () => this.doFit());
     this.showSnack('Örnek arazi içe aktarıldı');
   };
 
@@ -1412,6 +1477,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     if (s.rulerSel && id !== 'select') this.setState({ rulerSel: null });
     if (id === 'select') this.setState({ tool: 'select', split: null, addPrev: null });
     if (id === 'addv') this.setState({ tool: 'addv', split: null, addPrev: null, sel: s.sel && s.sel.type === 'edge' ? s.sel : null });
+    if (id === 'xform') this.setState({ tool: 'xform', split: null, addPrev: null, sel: null, scalePts: [], menu: null });
     if (id === 'scale') this.setState({ tool: 'scale', split: null, addPrev: null, sel: null, scalePts: [], menu: null });
     if (id === 'pen') this.setState({ tool: 'pen', split: null, addPrev: null, sel: null, penStrokes: [], penLive: null });
     if (id === 'split' && s.sel && s.sel.type === 'parcel' && parcelLocked(s, s.sel.id)) {
@@ -1510,6 +1576,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
         return color ? { ...rest, color } : rest;
       }) }, 'Parsel rengi');
     },
+    setParcelOpacity: (v) => this.setState({ parcelOpacity: v }),
     setParcelNotes: (id, notes) => {
       const s = this.state, p = s.parcels.find((x) => x.id === id);
       if (!p || (p.notes ?? '') === notes) return;
@@ -1605,7 +1672,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
   // ---------- bottom sheet drag ----------
   sheetDown = (e: PointerEvent<HTMLDivElement>) => {
     const L = this.lay();
-    if (!L.phone || ['split', 'addv', 'draw', 'pen', 'scale', 'drag'].includes(panelKind(this.state))) return;
+    if (!L.phone || ['split', 'addv', 'draw', 'pen', 'scale', 'xform', 'drag'].includes(panelKind(this.state))) return;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -1715,6 +1782,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     else if (st.bgEdit === 'crop') instr = I('Kenar ve köşeleri sürükleyerek kırpın', 'icon-crop', 'Arkaplan', true);
     else if (tool === 'draw') instr = I(st.drawPts.length >= 3 ? 'Kapatmak için ilk noktaya dokunun' : 'Her köşe için dokunun', 'icon-pen-tool', st.drawPts.length + ' nokta', true);
     else if (tool === 'pen') instr = I(st.penStrokes.length ? 'Çizmeye devam edin ya da parsellere ayırın' : 'Parsel üzerinde serbest çizin · uçlar sınıra yapışır', 'icon-pencil', st.penStrokes.length + ' çizgi', true);
+    else if (tool === 'xform') instr = I('Poligonları sürükleyerek taşıyın · köşelerden boyutlandırın', 'icon-move', 'Yüzey poligonları', true);
     else if (tool === 'scale') instr = I(st.scalePts.length === 2 ? 'Gerçek uzunluğu girin' : st.scalePts.length === 1 ? 'Çizginin ikinci ucuna dokunun' : 'Uzunluğu bilinen çizginin birinci ucuna dokunun', 'icon-ruler', st.scalePts.length + '/2', true);
     else if (tool === 'addv' && !st.addPrev) instr = I('Köşe eklemek için bir sınıra dokunun', 'icon-circle-plus', '', true);
     else if (tool === 'split') {
@@ -1766,18 +1834,13 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       const mm = buildMenu(st, st.menu.kind, this.act, this.props.landName || 'Karaağaç Arazisi');
       if (mm) {
         const rowH = L.phone ? 56 : 44;
-        if (L.phone) {
-          // At most 70% of the screen high; the list scrolls inside.
-          const h = Math.min(mm.items.length * rowH + 72 + 24, Math.max(240, Math.round(L.H * 0.7)));
-          menu = { ...mm, x: L.pl, w: L.pw, y: L.H - h, pb: 24, rowH, maxH: h, scrim: 'rgba(45,43,43,0.32)' };
-        }
+        if (L.phone) menu = { ...mm, x: L.pl, w: L.pw, y: L.H - (mm.items.length * rowH + 72 + 24), pb: 24, rowH, scrim: 'rgba(45,43,43,0.32)' };
         else {
           const w = 300;
           let x = st.menu.x != null ? st.menu.x : L.W - w - 12, y = st.menu.y != null ? st.menu.y : L.statusH + L.tH + 4;
           x = Math.min(x, L.W - w - 8);
-          const h = Math.min(mm.items.length * rowH + 80, L.H - 16);
-          y = Math.max(8, Math.min(y, L.H - h - 8));
-          menu = { ...mm, x, y, w, pb: 0, rowH, maxH: h, scrim: 'transparent' };
+          y = Math.min(y, L.H - (mm.items.length * rowH + 80));
+          menu = { ...mm, x, y, w, pb: 0, rowH, scrim: 'transparent' };
         }
       }
     }

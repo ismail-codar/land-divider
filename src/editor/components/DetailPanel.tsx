@@ -52,7 +52,8 @@ export default function DetailPanel({ frame, pc, phone, sheet }: { frame: PanelF
         {pc.rows && <InfoRows title={pc.rowsTitle} rows={pc.rows} />}
         {pc.notes && <Notes n={pc.notes} />}
         {pc.list && <ParcelList items={pc.list} />}
-        {pc.bg && <BgSection bg={pc.bg} />}
+        {pc.polys && <OpacitySection title="Yüzey Poligonları" label="Poligon saydamlığı" {...pc.polys} opacity={pc.polys.opacity} />}
+        {pc.bg && <OpacitySection title="Arkaplan" label="Arkaplan saydamlığı" {...pc.bg} />}
       </div>
     </div>
   );
@@ -155,7 +156,8 @@ function ActionRow({ actions }: { actions: PanelAction[] }) {
       {ordered.map((a) => (
         <div key={a.label} role="button" onClick={a.onClick} className="ac-dim" style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 48, padding: '0 14px', cursor: 'pointer', fontWeight: 800, fontSize: 14, background: a.bg, color: a.fg, border: '1px solid ' + a.bd, opacity: a.op }}>
           <Icon name={a.icon} size={18} style={{ flex: 'none' }} />
-          <span>{a.label}</span>
+          <span style={{ flex: 1 }}>{a.label}</span>
+          {a.checked && <Icon name="icon-check" size={18} style={{ flex: 'none', color: ACC }} />}
         </div>
       ))}
     </div>
@@ -224,28 +226,27 @@ function ColorPicker({ c }: { c: NonNullable<PanelContent['colors']> }) {
   );
 }
 
-const OPACITIES = [1, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2];
+const OPACITIES = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1];
 
-/** Background image operations (collapsed by default); the small combo sets the image opacity. */
-function BgSection({ bg }: { bg: NonNullable<PanelContent['bg']> }) {
+/** Collapsible section (closed by default) with an opacity combo in its header and a row of operations. */
+function OpacitySection({ title, label, opacity, onOpacity, actions }: { title: string; label: string; opacity: number | null; onOpacity: (v: number) => void; actions: PanelAction[] }) {
   const [open, setOpen] = useState(false);
-  const op = bg.opacity;
-  const opts = op != null && !OPACITIES.includes(op) ? [...OPACITIES, op].sort((a, b) => b - a) : OPACITIES;
+  const opts = opacity != null && !OPACITIES.includes(opacity) ? [...OPACITIES, opacity].sort((a, b) => b - a) : OPACITIES;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ ...overline, color: INK2, paddingBottom: 6, borderBottom: '2px solid ' + LINE, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 0, border: 'none', background: 'transparent', color: 'inherit', font: 'inherit', letterSpacing: 'inherit', textTransform: 'inherit', cursor: 'pointer' }}>
           <Icon name="icon-chevron-right" size={16} style={{ transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s' }} />
-          <span>Arkaplan</span>
+          <span>{title}</span>
         </button>
-        {open && op != null && (
+        {open && opacity != null && (
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, textTransform: 'none', letterSpacing: 0, fontWeight: 600 }}>
             Saydamlık
             <select
-              value={op}
-              onChange={(e) => bg.onOpacity(parseFloat(e.target.value))}
+              value={opacity}
+              onChange={(e) => onOpacity(parseFloat(e.target.value))}
               onPointerDown={(e) => e.stopPropagation()}
-              aria-label="Arkaplan saydamlığı"
+              aria-label={label}
               style={{ height: 28, padding: '0 4px', border: '1px solid ' + LINE, background: '#fff', color: INK, font: 'inherit', fontSize: 13, fontWeight: 600 }}
             >
               {opts.map((v) => <option key={v} value={v}>%{Math.round(v * 100)}</option>)}
@@ -253,7 +254,7 @@ function BgSection({ bg }: { bg: NonNullable<PanelContent['bg']> }) {
           </label>
         )}
       </div>
-      {open && <ActionRow actions={bg.actions} />}
+      {open && <ActionRow actions={actions} />}
     </div>
   );
 }
@@ -327,12 +328,17 @@ function ListName({ name, onRename }: { name: string; onRename: (name: string) =
 }
 
 function ParcelList({ items }: { items: PanelListItem[] }) {
+  const [open, setOpen] = useState(true);
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       <div style={{ ...listCols, ...overline, color: INK2, paddingBottom: 6, borderBottom: '2px solid ' + LINE }}>
-        <span>Parsel</span><span>Alan</span><span /><span />
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} title={open ? 'Listeyi gizle' : 'Listeyi göster'} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 0, border: 'none', background: 'transparent', color: 'inherit', font: 'inherit', letterSpacing: 'inherit', textTransform: 'inherit', cursor: 'pointer' }}>
+          <Icon name="icon-chevron-right" size={16} style={{ transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s' }} />
+          <span>Parsel</span>
+        </button>
+        <span>Alan</span><span /><span />
       </div>
-      {items.map((it) => (
+      {open && items.map((it) => (
         <div key={it.id} style={{ ...listCols, alignItems: 'center', minHeight: 48, borderBottom: '1px solid ' + LINE25, ...tabular }}>
           <ListName name={it.short} onRename={it.onRename} />
           <span style={{ fontWeight: 600 }}>{it.area}</span>

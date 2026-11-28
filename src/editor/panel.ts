@@ -7,7 +7,7 @@ import { penPreview } from './pen';
 import { edgeDraggable, edgeInfo, edgeName, neighborsOfV, parcelLocked, vLocked, vName } from './model';
 import type { EdgeMap, EditorActions, EditorState, PanelKind } from './types';
 
-export interface PanelAction { icon: string; label: string; onClick: () => void; flex: number; bg: string; fg: string; bd: string; op: number }
+export interface PanelAction { checked?: boolean; icon: string; label: string; onClick: () => void; flex: number; bg: string; fg: string; bd: string; op: number }
 export interface PanelBanner { icon: string; title: string; text: string; fg: string; bg: string }
 export interface PanelSide { short: string; owner: string; area: string; delta: string; dfg: string; dbg: string; onClick: () => void }
 export interface PanelStep { n: string; label: string; bar: string; fg: string }
@@ -35,6 +35,8 @@ export interface PanelContent {
   list: PanelListItem[] | null;
   /** Background image section of the land summary: opacity combo (null = no image) and its operations. */
   bg: { opacity: number | null; onOpacity: (v: number) => void; actions: PanelAction[] } | null;
+  /** Surface polygons section of the land summary: fill opacity combo and the move / resize-all operation. */
+  polys: { opacity: number; onOpacity: (v: number) => void; actions: PanelAction[] } | null;
   /** Colour swatches (value = current hex or null for the default grey). */
   colors: { value: string | null; onPick: (hex: string | null) => void } | null;
   /** Scale tool form: measured length of the reference line and the apply callback. */
@@ -58,7 +60,7 @@ export function buildPanel(
 ): PanelContent {
   const base: PanelContent = {
     kicker: '', kc: INK2, title: '', value: '', valueSub: '', banner: null, sides: null,
-    steps: null, note: null, actions: null, rows: null, notes: null, rowsTitle: '', list: null, bg: null, colors: null, scale: null,
+    steps: null, note: null, actions: null, rows: null, notes: null, rowsTitle: '', list: null, bg: null, polys: null, colors: null, scale: null,
   };
 
   const side = (pid: string): PanelSide => {
@@ -121,6 +123,18 @@ export function buildPanel(
       note: { icon: 'icon-info', fg: INK2, text: 'Gerçek uzunluğu değiştirip uygulayarak araziyi yeniden ölçeklendirebilirsiniz.' },
       scale: { measured: m, onApply: (len) => act.rescaleRuler(r.id, len) },
       actions: [secondary('icon-trash-2', 'Çizgiyi sil', () => act.removeRuler(r.id))],
+    };
+  }
+
+  if (kind === 'xform') {
+    return {
+      ...base,
+      kicker: 'Yüzey poligonları',
+      title: 'Toptan taşı / boyutlandır',
+      value: fA(st.landArea),
+      valueSub: fDn(st.landArea),
+      note: { icon: 'icon-info', fg: INK2, text: 'Poligonları sürükleyerek taşıyın, çerçevenin köşelerinden orantılı boyutlandırın. Ölçek çizgileri ve 3D modeller birlikte gelir; arkaplan resmi yerinde kalır. Geri almak için Ctrl+Z.' },
+      actions: [primary('icon-check', 'Bitti', act.exitTool)],
     };
   }
 
@@ -266,7 +280,6 @@ export function buildPanel(
     const actions = [
       canDel ? primary('icon-trash-2', 'Sınırı sil', () => act.deleteEdge(e.k), 1.6) : secondary('icon-trash-2', 'Sınırı sil', () => act.deleteEdge(e.k), 1, true),
       secondary('icon-circle-plus', 'Köşe ekle', () => act.startAddVertex(e.k), 1, lk),
-      secondary('icon-ruler', 'Sınır uzunlukları', act.toggleLengths),
       secondary(lk ? 'icon-lock-open' : 'icon-lock', lk ? 'Kilidi aç' : 'Kilitle', () => act.toggleLock(e.k)),
     ];
     return {
@@ -343,5 +356,14 @@ export function buildPanel(
     valueSub: fDn(st.landArea),
     list,
     bg: bgSection(),
+    polys: {
+      opacity: st.parcelOpacity ?? 1,
+      onOpacity: act.setParcelOpacity,
+      actions: [
+        { ...secondary('icon-tag', 'Alan etiketleri', act.toggleAreas), checked: st.showAreas },
+        { ...secondary('icon-ruler', 'Sınır uzunlukları', act.toggleLengths), checked: st.showLengths },
+        secondary('icon-move', 'Toptan taşı / boyutlandır', () => act.setTool('xform')),
+      ],
+    },
   };
 }

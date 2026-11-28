@@ -33,7 +33,7 @@ export type SelType = 'parcel' | 'edge' | 'vertex';
 export interface Selection { type: SelType; id: string }
 export interface Hover extends Selection { k: string }
 
-export type Tool = 'select' | 'addv' | 'split' | 'draw' | 'pen' | 'scale';
+export type Tool = 'select' | 'addv' | 'split' | 'draw' | 'pen' | 'scale' | 'xform';
 export type ToolId = Tool | 'view' | 'more';
 export type SheetLevel = 'collapsed' | 'half' | 'full';
 export type MenuKind = 'parcel' | 'edge' | 'vertex' | 'neighbors' | 'view' | 'top';
@@ -57,7 +57,7 @@ export interface SplitState { pid: string | null; p1: SplitPoint | null; p2: Spl
 export interface AddPreview { key: string; t: number }
 /** Persistent scale reference line (world units) with a title; kept after rescaling and can be selected to rescale again. */
 export interface Ruler { id: string; title: string; a: Pt; b: Pt }
-export interface HistoryEntry { verts: Verts; parcels: Parcel[]; land: string[]; bg: BgImage | null; models: Model3D[]; rulers: Ruler[]; label: string }
+export interface HistoryEntry { verts: Verts; parcels: Parcel[]; land: string[]; bg: BgImage | null; models: Model3D[]; rulers: Ruler[]; cx: number; cy: number; label: string }
 
 /** Background image in world units: full image at (x, y) with width w, rotated by rot (rad) about its center; crop = visible fractions of it. */
 export interface BgImage {
@@ -114,6 +114,8 @@ export interface LandModel {
   bg?: BgImage | null;
   models?: Model3D[];
   rulers?: Ruler[];
+  /** Opacity (0.1 - 1) of the parcel polygon fills. */
+  parcelOpacity?: number;
 }
 
 export interface EditorState extends LandModel {
@@ -157,7 +159,7 @@ export interface EditorState extends LandModel {
 }
 
 /** What the detail panel / bottom sheet is currently about. */
-export type PanelKind = 'draw' | 'pen' | 'split' | 'addv' | 'drag' | 'model' | 'ruler' | 'scale' | SelType | 'none';
+export type PanelKind = 'draw' | 'pen' | 'split' | 'addv' | 'drag' | 'model' | 'ruler' | 'scale' | 'xform' | SelType | 'none';
 
 /** Projected screen point; `d` is the depth used for 3D painter ordering. */
 export interface ScreenPt extends Pt { d: number }
@@ -180,6 +182,7 @@ export interface EditorActions {
   renameParcel(id: string, name: string): void;
   setParcelNotes(id: string, notes: string): void;
   setParcelColor(id: string, color: string | null): void;
+  setParcelOpacity(v: number): void;
   /** Only present when the host can delete the land. */
   deleteLand?: () => void;
   makeCorner(id: string): void;

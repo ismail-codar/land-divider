@@ -131,7 +131,7 @@ export function fromProject(text: string): { name: string; land: LandModel } {
     const nextNum = Math.max(typeof L.nextNum === 'number' && Number.isInteger(L.nextNum) ? L.nextNum : 1, ...parcels.map((p) => p.num + 1));
     return {
       name: str(f.name).trim() || 'İçe aktarılan arazi',
-      land: { verts, parcels, land, orient, landArea: Math.abs(la), cx: c.x, cy: c.y, nextNum, nextV, bg: readBg(L.bg), rulers: readRulers(L.rulers) },
+      land: { verts, parcels, land, orient, landArea: Math.abs(la), cx: c.x, cy: c.y, nextNum, nextV, bg: readBg(L.bg), rulers: readRulers(L.rulers), parcelOpacity: typeof L.parcelOpacity === 'number' && Number.isFinite(L.parcelOpacity) ? Math.min(1, Math.max(0.1, L.parcelOpacity)) : 1 },
     };
   } catch (e) {
     if (e instanceof ImportError) throw e;

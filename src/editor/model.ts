@@ -300,6 +300,7 @@ export function panelKind(st: EditorState): PanelKind {
   if (st.tool === 'draw') return 'draw';
   if (st.tool === 'pen') return 'pen';
   if (st.tool === 'scale') return 'scale';
+  if (st.tool === 'xform') return 'xform';
   if (st.tool === 'split' && st.split && st.split.pid) return 'split';
   if (st.addPrev) return 'addv';
   if (st.drag) return 'drag';

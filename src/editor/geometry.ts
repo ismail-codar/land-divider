@@ -17,6 +17,12 @@ export function sArea(p: Pt[]) {
   return s / 2;
 }
 
+/** World bounding box of the land outline. */
+export function landBox(V: Verts, land: string[]) {
+  const xs = land.map((id) => V[id].x), ys = land.map((id) => V[id].y);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
 /** Polygon centroid (falls back to vertex mean for degenerate polygons). */
 export function cen(p: Pt[]): Pt {
   let A = 0, x = 0, y = 0;

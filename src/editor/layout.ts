@@ -42,7 +42,7 @@ export function sheetH(st: EditorState, L: Layout) {
   if (st.empty && st.tool !== 'draw') return 0;
   const k = panelKind(st);
   if (k === 'split') return 306;
-  if (k === 'addv' || k === 'draw' || k === 'pen' || k === 'scale') return 290;
+  if (k === 'addv' || k === 'draw' || k === 'pen' || k === 'scale' || k === 'xform') return 290;
   if (k === 'drag') return 92;
   if (st.sheetDrag != null) return st.sheetDrag;
   return levels(L)[st.sheet] || 92;

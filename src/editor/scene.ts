@@ -1,7 +1,7 @@
 // Builds the drawable map scene (SVG primitives + HTML overlays) from editor state.
 import { ACC, ACC1, ACC7, BAD, BG, INK, INK2, LINE, LOCKED, POS, POSB, WRN, WRNB, isParcelColor, parcelFill } from './constants';
 import { fA, fD, fL, initials } from './format';
-import { cen, hyp, pts, sArea } from './geometry';
+import { cen, hyp, landBox, pts, sArea } from './geometry';
 import {
   addPrevPt, buildSplit, edgeDraggable, edgeInfo, isLockedEdge, neighborsOfV, order3d, proj, splitCheck,
 } from './model';
@@ -50,6 +50,8 @@ export function buildScene(st: EditorState, P: Projector, E: EdgeMap, areas: Rec
       fill,
     });
   };
+
+  const po = st.parcelOpacity ?? 1;
 
   // Empty land: only the in-progress drawing.
   if (st.empty) {
@@ -114,10 +116,18 @@ export function buildScene(st: EditorState, P: Projector, E: EdgeMap, areas: Rec
       }
       walls.sort((x, y) => x.d - y.d).forEach((w) => o.faces.push(w));
       const top = r.map((id) => P(V[id].x, V[id].y, p.h));
-      o.faces.push({ pts: pstr(top), fill: isSel && !isParcelColor(p.color) ? ACC1 : parcelFill(p), stroke: isSel ? ACC : INK2, sw: isSel ? 2.5 : 1, op: SOLID });
+      o.faces.push({ pts: pstr(top), fill: isSel && !isParcelColor(p.color) ? ACC1 : parcelFill(p), stroke: isSel ? ACC : INK2, sw: isSel ? 2.5 : 1, op: SOLID * po });
       const c = cen(pts(V, r));
       lab(p, P(c.x, c.y, p.h));
     });
+    // Edge lengths on the roof edges (at the taller neighbouring parcel's height).
+    if (st.showLengths && k > 1.2)
+      Object.values(E).forEach((e) => {
+        const a = V[e.a], b = V[e.b], l = hyp(a, b);
+        if (l * k < 56) return;
+        const h = Math.max(0, ...e.ps.map((id) => st.parcels.find((p) => p.id === id)?.h ?? 0));
+        chip(P((a.x + b.x) / 2, (a.y + b.y) / 2, h), fL(l), null, INK2, BG, 'transparent');
+      });
     return o;
   }
 
@@ -128,9 +138,9 @@ export function buildScene(st: EditorState, P: Projector, E: EdgeMap, areas: Rec
     const q = pstr(p.ring.map((id) => P(V[id].x, V[id].y)));
     if (isSel && isParcelColor(p.color)) {
       // Coloured parcel keeps its colour; selection is a tint on top.
-      o.polys.push({ pts: q, fill: p.color!, op: Math.max(op, 0.7) });
-      o.polys.push({ pts: q, fill: ACC1, op: 0.45 });
-    } else o.polys.push({ pts: q, fill: isSel ? ACC1 : parcelFill(p), op: isSel ? Math.max(op, 0.6) : op });
+      o.polys.push({ pts: q, fill: p.color!, op: Math.max(op, 0.7) * po });
+      o.polys.push({ pts: q, fill: ACC1, op: 0.45 * po });
+    } else o.polys.push({ pts: q, fill: isSel ? ACC1 : parcelFill(p), op: (isSel ? Math.max(op, 0.6) : op) * po });
   });
 
   // Edges (vertices touched by the active drag are highlighted).
@@ -319,6 +329,14 @@ export function buildScene(st: EditorState, P: Projector, E: EdgeMap, areas: Rec
       const q = st.penLive.map((p) => P(p.x, p.y));
       for (let i = 0; i + 1 < q.length; i++) ln(q[i], q[i + 1], INK, 2.5);
     }
+  }
+
+  if (st.tool === 'xform' && t === 0) {
+    const bb = landBox(st.verts, st.land);
+    const c = [{ x: bb.x0, y: bb.y0 }, { x: bb.x1, y: bb.y0 }, { x: bb.x1, y: bb.y1 }, { x: bb.x0, y: bb.y1 }].map((p) => P(p.x, p.y));
+    for (let i = 0; i < 4; i++) ln(c[i], c[(i + 1) % 4], ACC, 2, '8 5');
+    c.forEach((p) => dot(p, 14, BG, ACC, 3));
+    chip({ x: (c[0].x + c[1].x) / 2, y: c[0].y - 22 }, fL(bb.x1 - bb.x0) + ' × ' + fL(bb.y1 - bb.y0), 'icon-move', ACC7, ACC1, ACC);
   }
 
   (st.rulers ?? []).forEach((r) => {

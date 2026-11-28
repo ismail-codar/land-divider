@@ -6,7 +6,7 @@ import type { MenuKind, Selection, SheetLevel } from '../editor/types';
 export interface LandSearch {
   view?: '3d';
   sheet?: SheetLevel;
-  tool?: 'split' | 'addv' | 'draw' | 'pen' | 'scale';
+  tool?: 'split' | 'addv' | 'draw' | 'pen' | 'scale' | 'xform';
   edge?: string;
   vertex?: string;
   menu?: MenuKind;
@@ -15,7 +15,7 @@ export interface LandSearch {
 }
 
 const SHEETS: SheetLevel[] = ['collapsed', 'half', 'full'];
-const TOOLS = ['split', 'addv', 'draw', 'pen', 'scale'] as const;
+const TOOLS = ['split', 'addv', 'draw', 'pen', 'scale', 'xform'] as const;
 const MENUS: MenuKind[] = ['parcel', 'edge', 'vertex', 'neighbors', 'view', 'top'];
 
 const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);

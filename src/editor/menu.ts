@@ -67,7 +67,6 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
       items: [
         M('icon-circle-plus', 'Köşe ekle', () => act.startAddVertex(sel.id), { op: lk ? 0.45 : 1 }),
         M('icon-trash-2', 'Sınırı sil', () => act.deleteEdge(sel.id), { op: outer || lk ? 0.45 : 1, sub: outer ? 'Dış sınır silinemez' : lk ? 'Kilitli sınır silinemez' : 'İki parsel birleşir · Delete' }),
-        M('icon-ruler', 'Sınır uzunlukları', act.toggleLengths, { checked: st.showLengths }),
         M(lk ? 'icon-lock-open' : 'icon-lock', lk ? 'Kilidi aç' : 'Kilitle', () => act.toggleLock(sel.id)),
       ],
     };
@@ -114,8 +113,6 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
       items: [
         M('icon-square', '2D · düzenleme', () => act.set3d(false), { checked: st.t3d < 0.5 }),
         M('icon-box', '3D · görselleştirme', () => act.set3d(true), { checked: st.t3d >= 0.5 }),
-        M('icon-tag', 'Alan etiketleri', act.toggleAreas, { checked: st.showAreas }),
-        M('icon-ruler', 'Sınır uzunlukları', act.toggleLengths, { checked: st.showLengths }),
         M('icon-scan', 'Araziye sığdır', act.doFit),
         scaleItem,
         ...(st.empty ? bgItems() : []),
@@ -130,8 +127,6 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
     items: [
       M('icon-scan', 'Araziye sığdır', act.doFit),
       scaleItem,
-      M('icon-tag', 'Alan etiketleri', act.toggleAreas, { checked: st.showAreas }),
-      M('icon-ruler', 'Sınır uzunlukları', act.toggleLengths, { checked: st.showLengths }),
       ...(st.empty ? bgItems() : []),
       modelItem,
       M('icon-file-down', 'Dışa aktar', act.exportPdf, { sub: 'PDF pafta · arazi verisini içerir' }),

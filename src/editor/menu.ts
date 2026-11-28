@@ -1,6 +1,6 @@
 // Context / overflow menu content (bottom list on phones, popover on wide screens).
 import { INK } from './constants';
-import { edgeMap, edgeName, neighborsOfV, vName } from './model';
+import { edgeMap, edgeName, neighborsOfV, parcelLocked, vName } from './model';
 import type { EditorActions, EditorState, MenuKind } from './types';
 
 export interface MenuItem {
@@ -32,13 +32,14 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
   const sharedEdges = (pid: string) => Object.values(edgeMap(st)).filter((e) => e.ps.length === 2 && e.ps.includes(pid));
 
   if (kind === 'parcel' && par) {
-    const E = sharedEdges(par.id);
+    const E = sharedEdges(par.id), lk = parcelLocked(st, par.id);
     return {
       kicker: 'Parsel',
       title: par.name,
       items: [
-        M('icon-scissors', 'Böl', () => act.setTool('split')),
-        M('icon-merge', 'Komşuyla birleştir', () => act.mergeSelected(par.id), { sub: E.length + ' komşu parsel', op: E.length ? 1 : 0.45 }),
+        M('icon-scissors', 'Böl', () => !lk && act.setTool('split'), { op: lk ? 0.45 : 1, sub: lk ? 'Kilitli parsel' : '' }),
+        M('icon-merge', 'Komşuyla birleştir', () => !lk && act.mergeSelected(par.id), { sub: lk ? 'Kilitli parsel' : E.length + ' komşu parsel', op: E.length && !lk ? 1 : 0.45 }),
+        M(lk ? 'icon-lock-open' : 'icon-lock', lk ? 'Kilidi aç' : 'Kilitle', () => act.toggleParcelLock(par.id)),
       ],
     };
   }

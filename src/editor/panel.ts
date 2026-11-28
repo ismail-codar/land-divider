@@ -4,7 +4,7 @@ import { fA, fD, fDn, fL } from './format';
 import { hyp, sArea } from './geometry';
 import type { SplitCheck } from './model';
 import { penPreview } from './pen';
-import { edgeDraggable, edgeInfo, edgeName, neighborsOfV, vLocked, vName } from './model';
+import { edgeDraggable, edgeInfo, edgeName, neighborsOfV, parcelLocked, vLocked, vName } from './model';
 import type { EdgeMap, EditorActions, EditorState, PanelKind } from './types';
 
 export interface PanelAction { icon: string; label: string; onClick: () => void; flex: number; bg: string; fg: string; bd: string; op: number }
@@ -13,7 +13,7 @@ export interface PanelSide { short: string; owner: string; area: string; delta: 
 export interface PanelStep { n: string; label: string; bar: string; fg: string }
 export interface PanelNote { icon: string; fg: string; text: string }
 export interface PanelRow { k: string; v: string }
-export interface PanelListItem { id: string; short: string; area: string; onClick: () => void; onRename: (name: string) => void }
+export interface PanelListItem { id: string; short: string; area: string; locked: boolean; onClick: () => void; onRename: (name: string) => void; onToggleLock: () => void }
 
 export interface PanelContent {
   kicker: string;
@@ -224,7 +224,7 @@ export function buildPanel(
   if (kind === 'parcel') {
     const p = st.parcels.find((x) => x.id === st.sel!.id);
     if (!p) return base;
-    const a = areas[p.id];
+    const a = areas[p.id], lk = parcelLocked(st, p.id);
     const nb = [...new Set(Object.values(E).filter((e) => e.ps.length === 2 && e.ps.includes(p.id)).map((e) => e.ps.find((x) => x !== p.id)!))]
       .map((id) => st.parcels.find((x) => x.id === id)!.name);
     const per = p.ring.reduce((s, id, i) => s + hyp(st.verts[id], st.verts[p.ring[(i + 1) % p.ring.length]]), 0);
@@ -235,9 +235,11 @@ export function buildPanel(
       onRename: (n) => act.renameParcel(p.id, n),
       value: fA(a),
       valueSub: fDn(a),
+      banner: lk ? lockBanner('Kilitli parsel', 'Kenarları düzenlemeye kapalı; bölme ve birleştirme için önce kilidi açın.') : null,
       actions: [
-        primary('icon-scissors', 'Böl', () => act.setTool('split'), 1.2),
-        secondary('icon-merge', 'Birleştir', () => act.mergeSelected(p.id)),
+        lk ? secondary('icon-scissors', 'Böl', () => act.setTool('split'), 1.2, true) : primary('icon-scissors', 'Böl', () => act.setTool('split'), 1.2),
+        secondary('icon-merge', 'Birleştir', () => act.mergeSelected(p.id), 1, lk),
+        secondary(lk ? 'icon-lock-open' : 'icon-lock', lk ? 'Kilidi aç' : 'Kilitle', () => act.toggleParcelLock(p.id)),
       ],
       notes: { key: p.id + '|' + (p.notes ?? ''), value: p.notes ?? '', onSave: (t) => act.setParcelNotes(p.id, t) },
       rowsTitle: 'Parsel bilgileri',
@@ -303,7 +305,8 @@ export function buildPanel(
 
   // Nothing selected: land summary + parcel list.
   const list = st.parcels.slice().sort((a, b) => a.num - b.num).map((p) => {
-    return { id: p.id, short: p.name, area: fA(areas[p.id]), onClick: () => act.selectParcel(p.id), onRename: (n: string) => act.renameParcel(p.id, n) };
+    const locked = parcelLocked(st, p.id);
+    return { id: p.id, short: p.name, area: fA(areas[p.id]), locked, onClick: () => act.selectParcel(p.id), onRename: (n: string) => act.renameParcel(p.id, n), onToggleLock: () => act.toggleParcelLock(p.id) };
   });
   return {
     ...base,

@@ -1,5 +1,5 @@
 import { useState, type PointerEventHandler } from 'react';
-import { ACC, BG, INK, INK2, LINE } from '../constants';
+import { ACC, ACC1, ACC7, BG, INK, INK2, LINE } from '../constants';
 import type {
   PanelAction, PanelBanner, PanelContent, PanelListItem, PanelNote, PanelRow, PanelSide, PanelStep,
 } from '../panel';
@@ -223,7 +223,7 @@ function InfoRows({ title, rows }: { title: string; rows: PanelRow[] }) {
   );
 }
 
-const listCols = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto 64px', gap: 8 } as const;
+const listCols = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto 36px 64px', gap: 8 } as const;
 
 /** Parcel name in the list: the pencil turns it into a text field (Enter / blur saves, Escape cancels). */
 function ListName({ name, onRename }: { name: string; onRename: (name: string) => void }) {
@@ -264,12 +264,23 @@ function ParcelList({ items }: { items: PanelListItem[] }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       <div style={{ ...listCols, ...overline, color: INK2, paddingBottom: 6, borderBottom: '2px solid ' + LINE }}>
-        <span>Parsel</span><span>Alan</span><span />
+        <span>Parsel</span><span>Alan</span><span /><span />
       </div>
       {items.map((it) => (
         <div key={it.id} style={{ ...listCols, alignItems: 'center', minHeight: 48, borderBottom: '1px solid ' + LINE25, ...tabular }}>
           <ListName name={it.short} onRename={it.onRename} />
           <span style={{ fontWeight: 600 }}>{it.area}</span>
+          <button
+            type="button"
+            onClick={it.onToggleLock}
+            aria-pressed={it.locked}
+            aria-label={it.locked ? 'Kilidi aç' : 'Kilitle'}
+            title={it.locked ? 'Kilidi aç: kenarlar düzenlenebilir olsun' : 'Kilitle: kenarlar düzenlemeye kapansın'}
+            className="ac-ink08"
+            style={{ height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid ' + (it.locked ? ACC : LINE), background: it.locked ? ACC1 : 'transparent', color: it.locked ? ACC7 : INK2, cursor: 'pointer' }}
+          >
+            <Icon name={it.locked ? 'icon-lock' : 'icon-lock-open'} size={16} />
+          </button>
           <button type="button" onClick={it.onClick} className="ac-ink08" style={{ height: 32, border: '1px solid ' + LINE, background: 'transparent', color: INK, font: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Seç</button>
         </div>
       ))}

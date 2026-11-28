@@ -192,6 +192,8 @@ export interface EditorActions {
   focusVertex(id: string): void;
   askMerge(edgeKey: string): void;
   toggleLock(edgeKey: string): void;
+  /** Locks (or unlocks) every boundary edge of a parcel. */
+  toggleParcelLock(parcelId: string): void;
   toggleAreas(): void;
   toggleLengths(): void;
   set3d(on: boolean): void;

@@ -16,6 +16,12 @@ export function edgeInfo(st: Topo, key: string): EdgeInfo | null {
   return { ...e, len: l, n: { x: -(b.y - a.y) / l, y: (b.x - a.x) / l }, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
 }
 
+/** A parcel is locked when every edge of its boundary is locked. */
+export function parcelLocked(st: Pick<EditorState, 'parcels' | 'locked'>, pid: string) {
+  const ek = Object.values(edgeMap(st)).filter((e) => e.ps.includes(pid));
+  return ek.length > 0 && ek.every((e) => st.locked.includes(e.k));
+}
+
 /** Only user-locked edges cannot be moved. */
 export function isLockedEdge(st: Pick<EditorState, 'parcels' | 'locked'>, key: string) {
   const e = edgeMap(st)[key];

@@ -10,7 +10,7 @@ import { buildMenu } from './menu';
 import { baseZ, groundInverse, memoryAssets, screenHull } from './models';
 import { navKey, type EditorNav } from './nav';
 import {
-  addCorner, addPrevPt, buildSplit, constrainV, constraintFor, edgeDraggable, edgeInfo, edgeMap, followLand, isLockedEdge, keepSel,
+  addCorner, addPrevPt, buildSplit, constrainV, constraintFor, edgeDraggable, edgeInfo, edgeMap, followLand, isLockedEdge, keepSel, parcelLocked,
   hopTopology, order3d, panelKind, proj, removeCorner, shiftEdge, splitCheck, vLocked,
 } from './model';
 import { buildPanel } from './panel';
@@ -533,6 +533,10 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
 
   /** Delete on a parcel: merge it into a neighbour (the only one, or picked from the neighbour list), after confirmation. */
   mergeSelected(id: string) {
+    if (parcelLocked(this.state, id)) {
+      this.showHint('Kilitli parsel birleştirilemez');
+      return;
+    }
     const best = this.mergeChoices(id)[0];
     if (!best) this.showHint('Birleştirilecek komşu parsel yok');
     else this.askMerge(best.key);
@@ -1410,6 +1414,10 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     if (id === 'addv') this.setState({ tool: 'addv', split: null, addPrev: null, sel: s.sel && s.sel.type === 'edge' ? s.sel : null });
     if (id === 'scale') this.setState({ tool: 'scale', split: null, addPrev: null, sel: null, scalePts: [], menu: null });
     if (id === 'pen') this.setState({ tool: 'pen', split: null, addPrev: null, sel: null, penStrokes: [], penLive: null });
+    if (id === 'split' && s.sel && s.sel.type === 'parcel' && parcelLocked(s, s.sel.id)) {
+      this.showHint('Kilitli parsel bölünemez');
+      return;
+    }
     if (id === 'split') {
       const pid = s.sel && s.sel.type === 'parcel' ? s.sel.id : null;
       this.setState({ tool: 'split', addPrev: null, split: { pid, p1: null, p2: null, cur: 1 } });
@@ -1459,6 +1467,15 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     const e = edgeMap(this.state)[key];
     if (!e || e.ps.length < 2) return;
     this.setState({ menu: null, confirm: { a: e.ps[0], b: e.ps[1], key } });
+  }
+
+  /** All edges of the parcel locked -> unlock them; otherwise lock them all. */
+  toggleParcelLock(pid: string) {
+    const keys = Object.values(edgeMap(this.state)).filter((e) => e.ps.includes(pid)).map((e) => e.k);
+    this.setState((s) => {
+      const all = keys.length > 0 && keys.every((k) => s.locked.includes(k));
+      return { locked: all ? s.locked.filter((k) => !keys.includes(k)) : [...new Set([...s.locked, ...keys])] };
+    });
   }
 
   toggleLock(key: string) {
@@ -1529,6 +1546,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     },
     askMerge: (key) => this.askMerge(key),
     toggleLock: (key) => this.toggleLock(key),
+    toggleParcelLock: (id) => this.toggleParcelLock(id),
     toggleAreas: () => this.setState((s) => ({ showAreas: !s.showAreas })),
     toggleLengths: () => this.setState((s) => ({ showLengths: !s.showLengths })),
     set3d: (on) => this.set3d(on),

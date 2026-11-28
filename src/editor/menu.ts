@@ -41,7 +41,7 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
         M('icon-user-round', 'Hissedar ata', () => act.setSheet('full'), { sub: par.owner || 'Atanmamış' }),
         M('icon-scissors', 'Böl', () => act.setTool('split')),
         M('icon-merge', 'Komşuyla birleştir', () => act.openMenu('neighbors'), { chev: true, sub: E.length + ' komşu parsel', op: E.length ? 1 : 0.45 }),
-        M('icon-trash-2', 'Sil', null, { sub: 'Silmek boşluk bırakır — komşu parselle birleştirin', op: 0.45 }),
+        M('icon-trash-2', 'Sil', () => act.deleteParcel(par.id), { sub: 'Alanı komşu parsele katılır · Delete' }),
       ],
     };
   }
@@ -134,6 +134,7 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
       M('icon-file-down', 'Dışa aktar', act.exportPdf, { sub: 'PDF pafta · arazi verisini içerir' }),
       M('icon-file-up', 'İçe aktar', act.importFile, { sub: 'Dışa aktarılmış PDF · yeni arazi olarak açılır' }),
       M('icon-file-plus', 'Yeni arazi', act.newLand, { sub: 'Boş durumu göster' }),
+      ...(act.deleteLand ? [M('icon-trash-2', 'Araziyi Sil', act.deleteLand, { sub: 'Önce dışa aktarılır, sonra silinir' })] : []),
     ],
   };
 }

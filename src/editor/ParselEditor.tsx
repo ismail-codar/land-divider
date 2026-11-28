@@ -14,6 +14,7 @@ import {
   hopTopology, order3d, panelKind, proj, removeCorner, shiftEdge, splitCheck, targets, vLocked,
 } from './model';
 import { buildPanel } from './panel';
+import { penPreview, simplify, snapPoint } from './pen';
 import { sample } from './sample';
 import { buildScene } from './scene';
 import type {
@@ -60,6 +61,8 @@ export interface ParselEditorProps {
   onNavChange?: (nav: EditorNav, opts: { replace: boolean }) => void;
   onBack?: () => void;
   onNewLand?: () => void;
+  /** Enables "Araziyi Sil" in the project menu; the host confirms, exports and deletes. */
+  onDeleteLand?: () => void;
   /** Called instead of replacing the land in place when a land is drawn or imported (`name` comes from an imported file). */
   onLandCreated?: (land: LandModel, flash: string, name?: string) => void;
   /** Called whenever the land geometry changes (edit, undo, redo). */
@@ -68,7 +71,7 @@ export interface ParselEditorProps {
 
 /** In-flight pointer gesture (kept outside React state: it changes on every move). */
 interface Gesture {
-  type: 'pending' | 'done' | 'splitPlace' | 'addPrev' | 'blocked' | 'pan' | 'orbit' | 'vdrag' | 'edrag' | 'pinch';
+  type: 'pending' | 'done' | 'splitPlace' | 'pen' | 'addPrev' | 'blocked' | 'pan' | 'orbit' | 'vdrag' | 'edrag' | 'pinch';
   x0?: number;
   y0?: number;
   lx?: number;
@@ -95,6 +98,7 @@ const TOOLS: [ToolId, string, string][] = [
   ['select', 'icon-mouse-pointer-2', 'Seç/Düzenle'],
   ['addv', 'icon-circle-plus', 'Köşe'],
   ['split', 'icon-scissors', 'Böl'],
+  ['pen', 'icon-pencil', 'Kalem'],
   ['view', 'icon-layers', 'Görünüm'],
   ['more', 'icon-ellipsis', 'Daha'],
 ];
@@ -136,7 +140,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
 
   state: EditorState = {
     ...(this.props.land ?? sample()),
-    sel: null, tool: 'select', split: null, addPrev: null, drawPts: [], empty: false,
+    sel: null, tool: 'select', split: null, addPrev: null, drawPts: [], penStrokes: [], penLive: null, empty: false,
     view: { x: 0, y: 0, k: 2 }, t3d: 0, yaw: -0.55, tiltAmt: 0.45,
     sheet: 'collapsed', sheetDrag: null, drag: null, undo: [], redo: [], snack: null, hint: null,
     menu: null, confirm: null, locked: [], showAreas: true, showLengths: false, hover: null, bgEdit: null, modelSel: null, W: 0, H: 0,
@@ -253,6 +257,10 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     if (tool === 'split') patch.split = s.tool === 'split' && s.split && s.split.pid === pid ? s.split : { pid, p1: null, p2: null, cur: 1 };
     else patch.split = null;
     if ((tool === 'draw') !== (s.tool === 'draw')) patch.drawPts = [];
+    if ((tool === 'pen') !== (s.tool === 'pen')) {
+      patch.penStrokes = [];
+      patch.penLive = null;
+    }
     if (!sameSel || tool !== 'select') patch.addPrev = null;
     if (!sameSel) patch.drag = null;
     const e = n.merge ? edgeMap(s)[n.merge] : null;
@@ -497,12 +505,38 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       e.preventDefault();
       this.deleteEdge(sel.id);
     }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel.type === 'parcel' && this.state.t3d === 0 && this.state.parcels.some((p) => p.id === sel.id)) {
+      e.preventDefault();
+      this.deleteParcel(sel.id);
+    }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel.type === 'vertex' && this.state.t3d === 0 && this.state.verts[sel.id]) {
+      e.preventDefault();
+      if (vLocked(this.state, sel.id)) this.showHint('Köşe kilitli bir sınıra bağlı');
+      else this.removeVertex(sel.id);
+    }
   };
 
-  mergeParcels(key: string) {
+  /** Deletes a parcel by giving its area to the neighbour it shares the longest boundary with (no gap is left). */
+  deleteParcel(id: string) {
+    const s = this.state, V = s.verts;
+    let best: { k: string; len: number } | null = null;
+    for (const e of Object.values(edgeMap(s))) {
+      if (e.ps.length !== 2 || !e.ps.includes(id) || s.locked.includes(e.k)) continue;
+      const len = hyp(V[e.a], V[e.b]);
+      if (!best || len > best.len) best = { k: e.k, len };
+    }
+    if (!best) {
+      this.showHint('Silinecek parselin silinebilir bir komşu sınırı yok');
+      return;
+    }
+    this.mergeParcels(best.k, id);
+  }
+
+  mergeParcels(key: string, drop?: string) {
     const s = this.state, e = edgeMap(s)[key];
     if (!e || e.ps.length < 2) return;
-    const A = s.parcels.find((p) => p.id === e.ps[0])!, B = s.parcels.find((p) => p.id === e.ps[1])!;
+    const aId = drop ? e.ps.find((x) => x !== drop)! : e.ps[0], bId = drop ?? e.ps[1];
+    const A = s.parcels.find((p) => p.id === aId)!, B = s.parcels.find((p) => p.id === bId)!;
     const ring = mergeRings(A.ring, B.ring, e.a, e.b);
     const np = { ...A, ring, share: A.share + B.share, owner: A.owner, h: Math.max(A.h, B.h) };
     const ps = s.parcels.filter((p) => p.id !== B.id).map((p) => (p.id === A.id ? np : p));
@@ -610,6 +644,11 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       type: 'pending', x0: p.x, y0: p.y, lx: p.x, ly: p.y, precise, moved: false,
       hit: s.empty ? null : s.t3d > 0 ? this.hit3d(p.x, p.y) : this.hit(p.x, p.y, precise),
     };
+    if (s.t3d === 0 && s.tool === 'pen' && !s.empty) {
+      this.g.type = 'pen';
+      this.setState({ penLive: [this.toWorld(p.x, p.y)] });
+      return;
+    }
     if (s.t3d === 0 && s.tool === 'split' && s.split && s.split.pid) {
       if (this.isDoubleTap(p.x, p.y) && this.parcelDoubleTap(p.x, p.y)) {
         this.g.type = 'done';
@@ -688,7 +727,13 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     } else if (g.type === 'vdrag') this.moveV(p);
     else if (g.type === 'edrag') this.moveE(p);
     else if (g.type === 'splitPlace') this.splitPlace(p.x, p.y, false);
-    else if (g.type === 'addPrev') {
+    else if (g.type === 'pen') {
+      const w = this.toWorld(p.x, p.y);
+      this.setState((st) => {
+        const l = st.penLive ?? [], q = l[l.length - 1];
+        return q && Math.hypot(q.x - w.x, q.y - w.y) * st.view.k < 2 ? null : { penLive: [...l, w] };
+      });
+    } else if (g.type === 'addPrev') {
       const e2 = edgeInfo(s, s.addPrev!.key)!, V = s.verts, w = this.toWorld(p.x, p.y), r = segD(w, V[e2.a], V[e2.b]);
       this.setState({ addPrev: { ...s.addPrev!, t: clamp(r.t, 0.05, 0.95) } });
     }
@@ -713,6 +758,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     if (g.type === 'pending' && !g.moved) this.tap(g);
     if (g.type === 'vdrag' || g.type === 'edrag') this.endDrag();
     if (g.type === 'splitPlace') this.setState((s) => ({ split: { ...s.split!, cur: s.split!.p1 && !s.split!.p2 ? 2 : s.split!.cur } }));
+    if (g.type === 'pen') this.finishStroke();
     if (!this.ptrs.size) this.g = null;
   };
 
@@ -993,6 +1039,36 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     this.showSnack('Arazi oluşturuldu · Böl ile parselleyin');
   };
 
+  // ---------- pen ----------
+  /** Simplifies the finished free-hand stroke and snaps its ends to a nearby boundary, vertex or earlier stroke. */
+  finishStroke() {
+    const s = this.state, live = s.penLive, k = s.view.k;
+    this.setState({ penLive: null });
+    if (!live) return;
+    const p = simplify(live, 5 / k);
+    let len = 0;
+    for (let i = 0; i + 1 < p.length; i++) len += hyp(p[i], p[i + 1]);
+    if (p.length < 2 || len * k < 16) return;
+    const tol = 14 / k, last = p.length - 1;
+    p[0] = snapPoint(p[0], s, s.penStrokes, tol);
+    p[last] = hyp(p[last], live[0]) < tol && len * k > 60 ? p[0] : snapPoint(p[last], s, s.penStrokes, tol);
+    if (hyp(p[0], p[last]) > 1e-6 || p.length > 2) this.setState({ penStrokes: [...s.penStrokes, p] });
+  }
+
+  applyPen = () => {
+    const s = this.state, r = penPreview(s);
+    if (!r.ok) {
+      if (r.msg) this.showHint(r.msg);
+      return;
+    }
+    const np = r.parcels[r.parcels.length - 1];
+    this.commit({
+      verts: r.verts, parcels: r.parcels, locked: r.locked, nextV: r.nextV, nextNum: r.nextNum,
+      tool: 'select', penStrokes: [], penLive: null, sel: { type: 'parcel', id: np.id }, sheet: 'half',
+    }, 'Kalemle bölme');
+    this.showSnack(r.added + ' yeni parsel oluşturuldu', 'Geri Al', 'undo');
+  };
+
   startDraw = () => this.setState({ tool: 'draw', drawPts: [], bgEdit: null });
 
   // ---------- background image ----------
@@ -1168,6 +1244,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     if (s.modelSel && id !== 'select') this.setState({ modelSel: null });
     if (id === 'select') this.setState({ tool: 'select', split: null, addPrev: null });
     if (id === 'addv') this.setState({ tool: 'addv', split: null, addPrev: null, sel: s.sel && s.sel.type === 'edge' ? s.sel : null });
+    if (id === 'pen') this.setState({ tool: 'pen', split: null, addPrev: null, sel: null, penStrokes: [], penLive: null });
     if (id === 'split') {
       const pid = s.sel && s.sel.type === 'parcel' ? s.sel.id : null;
       this.setState({ tool: 'split', addPrev: null, split: { pid, p1: null, p2: null, cur: 1 } });
@@ -1187,7 +1264,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       this.setState({ tool: 'select', drawPts: [] });
       return;
     }
-    this.setState({ tool: 'select', split: null, addPrev: null });
+    this.setState({ tool: 'select', split: null, addPrev: null, penStrokes: [], penLive: null });
   };
 
   set3d(on: boolean) {
@@ -1232,6 +1309,8 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     confirmAddVertex: () => this.confirmAddV(),
     removeVertex: (id) => this.removeVertex(id),
     deleteEdge: (key) => this.deleteEdge(key),
+    deleteParcel: (id) => this.deleteParcel(id),
+    deleteLand: this.props.onDeleteLand && (() => this.props.onDeleteLand!()),
     makeCorner: (id) => this.makeCorner(id),
     pickBg: () => this.fileRef.current?.click(),
     importFile: () => this.importRef.current?.click(),
@@ -1277,6 +1356,9 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     doFit: () => this.doFit(),
     doSplit: () => this.doSplit(),
     finishDraw: () => this.finishDraw(),
+    applyPen: () => this.applyPen(),
+    undoPen: () => this.setState((s) => ({ penStrokes: s.penStrokes.slice(0, -1) })),
+    clearPen: () => this.setState({ penStrokes: [], penLive: null }),
     newLand: () => {
       if (this.props.onNewLand) this.props.onNewLand();
       else this.setState({ empty: true, tool: 'select', sel: null, split: null, addPrev: null });
@@ -1286,7 +1368,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
   // ---------- bottom sheet drag ----------
   sheetDown = (e: PointerEvent<HTMLDivElement>) => {
     const L = this.lay();
-    if (!L.phone || ['split', 'addv', 'draw', 'drag'].includes(panelKind(this.state))) return;
+    if (!L.phone || ['split', 'addv', 'draw', 'pen', 'drag'].includes(panelKind(this.state))) return;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -1367,7 +1449,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       const a = (tool === id && !(id === 'select' && st.bgEdit)) || (id === 'view' && !!st.menu && st.menu.kind === 'view');
       return { id, icon, label, bg: a ? ACC1 : 'transparent', fg: a ? ACC7 : INK, bar: a ? ACC : 'transparent', onClick: () => this.setTool(id) };
     });
-    const tools = mkTools(TOOLS), toolsD = mkTools(TOOLS.slice(0, 3));
+    const tools = mkTools(TOOLS), toolsD = mkTools(TOOLS.slice(0, 4));
     const seg: SegItem[] = ([['2D', false], ['3D', true]] as const).map(([label, on]) => {
       const a = (st.t3d >= 0.5) === on;
       return { label, bg: a ? ACC : 'transparent', fg: a ? BG : INK, onClick: () => this.set3d(on) };
@@ -1395,6 +1477,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     else if (selModel && !L.phone) instr = I('Modeli sürükleyin · köşelerden boyutlandırın · yuvarlak tutamaçla döndürün', 'icon-box', '3D model', true);
     else if (st.bgEdit === 'crop') instr = I('Kenar ve köşeleri sürükleyerek kırpın', 'icon-crop', 'Arkaplan', true);
     else if (tool === 'draw') instr = I(st.drawPts.length >= 3 ? 'Kapatmak için ilk noktaya dokunun' : 'Her köşe için dokunun', 'icon-pen-tool', st.drawPts.length + ' nokta', true);
+    else if (tool === 'pen') instr = I(st.penStrokes.length ? 'Çizmeye devam edin ya da parsellere ayırın' : 'Parsel üzerinde serbest çizin · uçlar sınıra yapışır', 'icon-pencil', st.penStrokes.length + ' çizgi', true);
     else if (tool === 'addv' && !st.addPrev) instr = I('Köşe eklemek için bir sınıra dokunun', 'icon-circle-plus', '', true);
     else if (tool === 'split') {
       if (!sp || !sp.pid) instr = I('Bölünecek parseli seçin', 'icon-scissors', '', true);
@@ -1480,7 +1563,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     const g = this.g;
     let cursor = 'grab';
     if (g && (g.type === 'pan' || g.type === 'vdrag' || g.type === 'edrag' || g.type === 'orbit')) cursor = 'grabbing';
-    else if (tool === 'split' || tool === 'draw' || tool === 'addv') cursor = 'crosshair';
+    else if (tool === 'split' || tool === 'draw' || tool === 'pen' || tool === 'addv') cursor = 'crosshair';
     else if (st.hover) cursor = st.hover.type === 'parcel' ? 'pointer' : 'grab';
 
     const showPanel = L.phone ? sh > 0 : true;

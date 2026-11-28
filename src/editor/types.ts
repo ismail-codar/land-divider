@@ -30,7 +30,7 @@ export type SelType = 'parcel' | 'edge' | 'vertex';
 export interface Selection { type: SelType; id: string }
 export interface Hover extends Selection { k: string }
 
-export type Tool = 'select' | 'addv' | 'split' | 'draw';
+export type Tool = 'select' | 'addv' | 'split' | 'draw' | 'pen';
 export type ToolId = Tool | 'view' | 'more';
 export type SheetLevel = 'collapsed' | 'half' | 'full';
 export type MenuKind = 'parcel' | 'edge' | 'vertex' | 'neighbors' | 'view' | 'top';
@@ -114,6 +114,9 @@ export interface EditorState extends LandModel {
   split: SplitState | null;
   addPrev: AddPreview | null;
   drawPts: Pt[];
+  /** Pen tool: simplified free-hand strokes not yet applied, and the stroke being drawn. */
+  penStrokes: Pt[][];
+  penLive: Pt[] | null;
   empty: boolean;
   view: View;
   t3d: number;
@@ -140,7 +143,7 @@ export interface EditorState extends LandModel {
 }
 
 /** What the detail panel / bottom sheet is currently about. */
-export type PanelKind = 'draw' | 'split' | 'addv' | 'drag' | 'model' | SelType | 'none';
+export type PanelKind = 'draw' | 'pen' | 'split' | 'addv' | 'drag' | 'model' | SelType | 'none';
 
 /** Projected screen point; `d` is the depth used for 3D painter ordering. */
 export interface ScreenPt extends Pt { d: number }
@@ -159,6 +162,9 @@ export interface EditorActions {
   confirmAddVertex(): void;
   removeVertex(id: string): void;
   deleteEdge(edgeKey: string): void;
+  deleteParcel(id: string): void;
+  /** Only present when the host can delete the land. */
+  deleteLand?: () => void;
   makeCorner(id: string): void;
   pickBg(): void;
   importFile(): void;
@@ -180,5 +186,8 @@ export interface EditorActions {
   doFit(): void;
   doSplit(): void;
   finishDraw(): void;
+  applyPen(): void;
+  undoPen(): void;
+  clearPen(): void;
   newLand(): void;
 }

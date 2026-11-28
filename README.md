@@ -2,11 +2,14 @@
 
 Vite + React + TypeScript port of `design/Arazi Parsel Editörü.dc.html` (the original design files in `design/` are kept unchanged as reference).
 
+Live: https://ismail-codar.github.io/land-divider
+
 ```sh
 yarn install
 yarn dev            # http://localhost:5173
 yarn typecheck
 yarn build
+yarn deploy         # build with base /land-divider/ and publish to GitHub Pages (gh-pages)
 ```
 
 ## Structure

@@ -113,3 +113,12 @@ export function saveLand(id: string, model: LandModel) {
   lands.set(id, { ...rec, model, updatedAt: Date.now() });
   writeLater(id);
 }
+
+/** Removes a land for good (also from storage); a pending debounced save is dropped. */
+export function deleteLand(id: string) {
+  const t = pending.get(id);
+  if (t) clearTimeout(t);
+  pending.delete(id);
+  lands.delete(id);
+  void tx('readwrite', (s) => s.delete(id));
+}

@@ -1,10 +1,11 @@
 import { getRouteApi, Outlet, useNavigate, useParams, useRouter, useRouterState } from '@tanstack/react-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import ParselEditor from '../editor/ParselEditor';
 import type { EditorNav } from '../editor/nav';
 import { assetStore } from '../data/assets';
 import { createLand, renameLand, saveLand } from '../data/lands';
 import { navFromUrl, navToUrl } from './navSearch';
+import DeleteLandDialog from './DeleteLandDialog';
 import { useDevice } from './useDevice';
 import { useNavSync } from './useNavSync';
 
@@ -23,6 +24,7 @@ export default function LandEditorPage() {
   const navigate = useNavigate();
   const router = useRouter();
   const device = useDevice();
+  const [deleting, setDeleting] = useState(false);
   const nav = useMemo(() => navFromUrl(parcelId, search), [parcelId, search]);
 
   const go = (n: EditorNav, replace: boolean) => {
@@ -50,6 +52,7 @@ export default function LandEditorPage() {
         onNavChange={onNavChange}
         onBack={() => navigate({ to: '/lands' })}
         onNewLand={() => navigate({ to: '/lands/new' })}
+        onDeleteLand={() => setDeleting(true)}
         onLandChange={(model) => saveLand(landId, model)}
         onLandCreated={(model, flash, name) => {
           // Imports open as a new land; the current one is kept as is.
@@ -58,6 +61,17 @@ export default function LandEditorPage() {
         }}
       />
       <Outlet />
+      {deleting && (
+        <DeleteLandDialog
+          id={landId}
+          name={land.name}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => {
+            setDeleting(false);
+            void navigate({ to: '/lands', replace: true }).then(() => router.invalidate());
+          }}
+        />
+      )}
     </div>
   );
 }

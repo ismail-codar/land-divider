@@ -143,6 +143,27 @@ export function download(data: Blob, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/**
+ * Offers the land's PDF through the save dialog (File System Access API; plain download elsewhere).
+ * Resolves true when saved (or downloaded), false when the user cancelled the dialog; rejects when the PDF could not be made.
+ */
+export async function saveLandPdf(name: string, land: LandModel): Promise<boolean> {
+  const blob = await toPdf(name, land), file = fileBase(name) + '.pdf';
+  const pick = (window as unknown as { showSaveFilePicker?: (o: object) => Promise<{ createWritable(): Promise<{ write(b: Blob): Promise<void>; close(): Promise<void> }> }> }).showSaveFilePicker;
+  if (pick) {
+    try {
+      const w = await (await pick.call(window, { suggestedName: file, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] })).createWritable();
+      await w.write(blob);
+      await w.close();
+      return true;
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return false;
+    }
+  }
+  download(blob, file);
+  return true;
+}
+
 // ---------- PDF ----------
 // A4 landscape in pt; the sheet is drawn on a canvas at PX px/pt and placed as one JPEG.
 const PW = 842, PH = 595, PX = 3;

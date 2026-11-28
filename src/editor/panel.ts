@@ -13,7 +13,7 @@ export interface PanelSide { short: string; owner: string; area: string; delta: 
 export interface PanelStep { n: string; label: string; bar: string; fg: string }
 export interface PanelNote { icon: string; fg: string; text: string }
 export interface PanelRow { k: string; v: string }
-export interface PanelListItem { short: string; owner: string; area: string; onClick: () => void }
+export interface PanelListItem { id: string; short: string; area: string; onClick: () => void; onRename: (name: string) => void }
 
 export interface PanelContent {
   kicker: string;
@@ -202,7 +202,6 @@ export function buildPanel(
       actions: [
         primary('icon-scissors', 'Böl', () => act.setTool('split'), 1.2),
         secondary('icon-merge', 'Birleştir', () => act.openMenu('neighbors')),
-        secondary('icon-trash-2', 'Sil', () => act.deleteParcel(p.id)),
       ],
       notes: { key: p.id + '|' + (p.notes ?? ''), value: p.notes ?? '', onSave: (t) => act.setParcelNotes(p.id, t) },
       rowsTitle: 'Parsel bilgileri',
@@ -268,7 +267,7 @@ export function buildPanel(
 
   // Nothing selected: land summary + parcel list.
   const list = st.parcels.slice().sort((a, b) => a.num - b.num).map((p) => {
-    return { short: p.name, owner: p.owner || 'Atanmamış', area: fA(areas[p.id]), onClick: () => act.selectParcel(p.id) };
+    return { id: p.id, short: p.name, area: fA(areas[p.id]), onClick: () => act.selectParcel(p.id), onRename: (n: string) => act.renameParcel(p.id, n) };
   });
   return {
     ...base,

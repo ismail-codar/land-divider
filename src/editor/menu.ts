@@ -39,7 +39,6 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
       items: [
         M('icon-scissors', 'Böl', () => act.setTool('split')),
         M('icon-merge', 'Komşuyla birleştir', () => act.openMenu('neighbors'), { chev: true, sub: E.length + ' komşu parsel', op: E.length ? 1 : 0.45 }),
-        M('icon-trash-2', 'Sil', () => act.deleteParcel(par.id), { sub: 'Alanı komşu parsele katılır · Delete' }),
       ],
     };
   }

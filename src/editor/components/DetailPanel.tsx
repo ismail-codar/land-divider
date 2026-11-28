@@ -189,19 +189,54 @@ function InfoRows({ title, rows }: { title: string; rows: PanelRow[] }) {
   );
 }
 
-const listCols = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) auto', gap: 8 } as const;
+const listCols = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto 64px', gap: 8 } as const;
+
+/** Parcel name in the list: the pencil turns it into a text field (Enter / blur saves, Escape cancels). */
+function ListName({ name, onRename }: { name: string; onRename: (name: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
+  if (draft === null)
+    return (
+      <span role="button" title="Adı değiştir" onClick={(e) => { stop(e); setDraft(name); }} style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, cursor: 'text' }}>
+        <span style={{ fontWeight: 800, ...ellipsis }}>{name}</span>
+        <Icon name="icon-pencil" size={13} style={{ flexShrink: 0, color: INK2 }} />
+      </span>
+    );
+  const done = (save: boolean) => {
+    const n = draft.trim();
+    setDraft(null);
+    if (save && n && n !== name) onRename(n);
+  };
+  return (
+    <input
+      autoFocus
+      value={draft}
+      maxLength={60}
+      aria-label="Parsel adı"
+      onClick={stop}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => done(true)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') done(true);
+        else if (e.key === 'Escape') done(false);
+      }}
+      style={{ font: 'inherit', fontWeight: 800, width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '2px 4px', border: 'none', outline: '2px solid ' + ACC, background: '#fff', borderRadius: 0, color: INK }}
+    />
+  );
+}
 
 function ParcelList({ items }: { items: PanelListItem[] }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       <div style={{ ...listCols, ...overline, color: INK2, paddingBottom: 6, borderBottom: '2px solid ' + LINE }}>
-        <span>Parsel</span><span>Hissedar</span><span>Alan</span>
+        <span>Parsel</span><span>Alan</span><span />
       </div>
       {items.map((it) => (
-        <div key={it.short} onClick={it.onClick} className="hv-ink05" style={{ ...listCols, alignItems: 'center', minHeight: 48, borderBottom: '1px solid ' + LINE25, cursor: 'pointer', ...tabular }}>
-          <span style={{ fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.short}</span>
-          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: INK2 }}>{it.owner}</span>
+        <div key={it.id} style={{ ...listCols, alignItems: 'center', minHeight: 48, borderBottom: '1px solid ' + LINE25, ...tabular }}>
+          <ListName name={it.short} onRename={it.onRename} />
           <span style={{ fontWeight: 600 }}>{it.area}</span>
+          <button type="button" onClick={it.onClick} className="ac-ink08" style={{ height: 32, border: '1px solid ' + LINE, background: 'transparent', color: INK, font: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Seç</button>
         </div>
       ))}
     </div>

@@ -163,7 +163,6 @@ export interface EditorActions {
   confirmAddVertex(): void;
   removeVertex(id: string): void;
   deleteEdge(edgeKey: string): void;
-  deleteParcel(id: string): void;
   renameParcel(id: string, name: string): void;
   setParcelNotes(id: string, notes: string): void;
   /** Only present when the host can delete the land. */

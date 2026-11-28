@@ -505,10 +505,6 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       e.preventDefault();
       this.deleteEdge(sel.id);
     }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel.type === 'parcel' && this.state.t3d === 0 && this.state.parcels.some((p) => p.id === sel.id)) {
-      e.preventDefault();
-      this.deleteParcel(sel.id);
-    }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel.type === 'vertex' && this.state.t3d === 0 && this.state.verts[sel.id]) {
       e.preventDefault();
       if (vLocked(this.state, sel.id)) this.showHint('Köşe kilitli bir sınıra bağlı');
@@ -516,27 +512,10 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     }
   };
 
-  /** Deletes a parcel by giving its area to the neighbour it shares the longest boundary with (no gap is left). */
-  deleteParcel(id: string) {
-    const s = this.state, V = s.verts;
-    let best: { k: string; len: number } | null = null;
-    for (const e of Object.values(edgeMap(s))) {
-      if (e.ps.length !== 2 || !e.ps.includes(id) || s.locked.includes(e.k)) continue;
-      const len = hyp(V[e.a], V[e.b]);
-      if (!best || len > best.len) best = { k: e.k, len };
-    }
-    if (!best) {
-      this.showHint('Silinecek parselin silinebilir bir komşu sınırı yok');
-      return;
-    }
-    this.mergeParcels(best.k, id);
-  }
-
-  mergeParcels(key: string, drop?: string) {
+  mergeParcels(key: string) {
     const s = this.state, e = edgeMap(s)[key];
     if (!e || e.ps.length < 2) return;
-    const aId = drop ? e.ps.find((x) => x !== drop)! : e.ps[0], bId = drop ?? e.ps[1];
-    const A = s.parcels.find((p) => p.id === aId)!, B = s.parcels.find((p) => p.id === bId)!;
+    const A = s.parcels.find((p) => p.id === e.ps[0])!, B = s.parcels.find((p) => p.id === e.ps[1])!;
     const ring = mergeRings(A.ring, B.ring, e.a, e.b);
     const np = { ...A, ring, owner: A.owner, h: Math.max(A.h, B.h) };
     const ps = s.parcels.filter((p) => p.id !== B.id).map((p) => (p.id === A.id ? np : p));
@@ -1309,7 +1288,6 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     confirmAddVertex: () => this.confirmAddV(),
     removeVertex: (id) => this.removeVertex(id),
     deleteEdge: (key) => this.deleteEdge(key),
-    deleteParcel: (id) => this.deleteParcel(id),
     renameParcel: (id, name) => {
       const s = this.state, n = name.trim();
       if (!n || !s.parcels.some((x) => x.id === id && x.name !== n)) return;

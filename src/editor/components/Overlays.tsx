@@ -17,17 +17,18 @@ export function Snackbar({ s, onAction }: { s: SnackView; onAction: () => void }
   );
 }
 
-export interface MenuView extends MenuContent { x: number; y: number; w: number; pb: number; rowH: number; scrim: string }
+export interface MenuView extends MenuContent { x: number; y: number; w: number; pb: number; rowH: number; maxH: number; scrim: string }
 
 export function ActionMenu({ m, onClose }: { m: MenuView; onClose: () => void }) {
   return (
     <>
       <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: m.scrim }} />
-      <div style={{ position: 'absolute', left: m.x, top: m.y, width: m.w, display: 'flex', flexDirection: 'column', background: BG, borderTop: '2px solid ' + INK, boxShadow: SHADOW_LG, paddingBottom: m.pb }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '14px 16px 10px', borderBottom: '2px solid ' + LINE }}>
+      <div style={{ position: 'absolute', left: m.x, top: m.y, width: m.w, maxHeight: m.maxH, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', background: BG, borderTop: '2px solid ' + INK, boxShadow: SHADOW_LG, paddingBottom: m.pb }}>
+        <div style={{ flex: 'none', display: 'flex', flexDirection: 'column', gap: 2, padding: '14px 16px 10px', borderBottom: '2px solid ' + LINE }}>
           <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: INK2 }}>{m.kicker}</div>
           <div style={{ fontSize: 17, fontWeight: 800 }}>{m.title}</div>
         </div>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', touchAction: 'pan-y' }}>
         {m.items.map((mi, i) => (
           <div key={i} onClick={mi.onClick} className="hv-ink06" style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: m.rowH, padding: '6px 16px', cursor: 'pointer', borderBottom: '1px solid rgba(32,30,29,0.2)', color: mi.fg, opacity: mi.op }}>
             <Icon name={mi.icon} size={19} style={{ width: 20, flex: 'none' }} />
@@ -39,6 +40,7 @@ export function ActionMenu({ m, onClose }: { m: MenuView; onClose: () => void })
             {mi.chev && <Icon name="icon-chevron-right" size={18} style={{ color: INK2 }} />}
           </div>
         ))}
+        </div>
       </div>
     </>
   );

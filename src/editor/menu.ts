@@ -90,15 +90,17 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
     const bg = st.bg;
     if (!bg) return [M('icon-image-plus', 'Arkaplan resmi ekle', act.pickBg, { sub: 'Uydu görüntüsü, pafta, kroki' })];
     const ops = [1, 0.7, 0.5, 0.3], next = ops[(ops.indexOf(bg.opacity) + 1) % ops.length];
+    const lk = !!bg.locked, dim = lk ? { op: 0.45 } : {};
     return [
-      M('icon-move', 'Arkaplanı taşı / boyutlandır', () => act.editBg('move'), { checked: st.bgEdit === 'move' }),
-      M('icon-crop', 'Arkaplanı kırp', () => act.editBg('crop'), { checked: st.bgEdit === 'crop' }),
-      M('icon-rotate-cw', '90° döndür', () => act.updateBg({ rot: Math.atan2(Math.cos(bg.rot), -Math.sin(bg.rot)) }, 'Arkaplan döndürme'), { sub: bg.rot ? 'Şu an ' + Math.round((bg.rot * 180) / Math.PI) + '°' : '' }),
-      ...(bg.rot ? [M('icon-rotate-ccw', 'Döndürmeyi sıfırla', () => act.updateBg({ rot: 0 }, 'Arkaplan döndürme'))] : []),
+      M(lk ? 'icon-lock-open' : 'icon-lock', lk ? 'Arkaplanın kilidini aç' : 'Arkaplanı kilitle', () => act.updateBg({ locked: !lk }, lk ? 'Arkaplan kilidi açma' : 'Arkaplan kilitleme'), { sub: lk ? 'Kilitli · taşıma, kırpma, döndürme ve silme kapalı' : 'Düzenlemeye karşı korur', checked: lk }),
+      M('icon-move', 'Arkaplanı taşı / boyutlandır', () => act.editBg('move'), { checked: st.bgEdit === 'move', ...dim }),
+      M('icon-crop', 'Arkaplanı kırp', () => act.editBg('crop'), { checked: st.bgEdit === 'crop', ...dim }),
+      M('icon-rotate-cw', '90° döndür', () => act.updateBg({ rot: Math.atan2(Math.cos(bg.rot), -Math.sin(bg.rot)) }, 'Arkaplan döndürme'), { sub: bg.rot ? 'Şu an ' + Math.round((bg.rot * 180) / Math.PI) + '°' : '', ...dim }),
+      ...(bg.rot ? [M('icon-rotate-ccw', 'Döndürmeyi sıfırla', () => act.updateBg({ rot: 0 }, 'Arkaplan döndürme'), dim)] : []),
       M('icon-blend', 'Saydamlık · %' + Math.round(bg.opacity * 100), () => act.updateBg({ opacity: next }, 'Arkaplan saydamlığı'), { sub: 'Sonraki: %' + Math.round(next * 100) }),
       M(bg.hidden ? 'icon-eye' : 'icon-eye-off', bg.hidden ? 'Arkaplanı göster' : 'Arkaplanı gizle', () => act.updateBg({ hidden: !bg.hidden }, 'Arkaplan görünürlüğü')),
-      M('icon-image', 'Resmi değiştir', act.pickBg),
-      M('icon-trash-2', 'Arkaplanı kaldır', act.removeBg),
+      M('icon-image', 'Resmi değiştir', act.pickBg, dim),
+      M('icon-trash-2', 'Arkaplanı kaldır', act.removeBg, dim),
     ];
   };
 

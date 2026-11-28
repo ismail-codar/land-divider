@@ -92,7 +92,7 @@ function readBg(raw: unknown): BgImage | null {
     if (w <= 0 || iw <= 0 || ih <= 0) return null;
     return {
       src: o.src, iw, ih, w, x: num(o.x, 'x'), y: num(o.y, 'y'), rot: typeof o.rot === 'number' && Number.isFinite(o.rot) ? o.rot : 0,
-      crop, opacity: f(o.opacity, 0.7) || 0.7, hidden: o.hidden === true,
+      crop, opacity: f(o.opacity, 0.7) || 0.7, hidden: o.hidden === true, locked: o.locked === true,
     };
   } catch {
     return null;

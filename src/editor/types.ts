@@ -69,6 +69,8 @@ export interface BgImage {
   crop: { l: number; t: number; r: number; b: number };
   opacity: number;
   hidden: boolean;
+  /** Locked against editing: cannot be moved, resized, rotated, cropped, replaced or removed. */
+  locked?: boolean;
 }
 export type BgEditMode = 'move' | 'crop';
 

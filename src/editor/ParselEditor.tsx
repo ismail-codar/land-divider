@@ -948,7 +948,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       return;
     }
     // Tapping the background image where no land geometry is hit reopens its edit mode.
-    if (!h && s.tool === 'select' && s.t3d === 0 && s.bg && !s.bg.hidden && bgHit(s.bg, this.toWorld(g.x0!, g.y0!))) {
+    if (!h && s.tool === 'select' && s.t3d === 0 && s.bg && !s.bg.hidden && !s.bg.locked && bgHit(s.bg, this.toWorld(g.x0!, g.y0!))) {
       this.act.editBg('move');
       return;
     }
@@ -1508,18 +1508,32 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     },
     deleteLand: this.props.onDeleteLand && (() => this.props.onDeleteLand!()),
     makeCorner: (id) => this.makeCorner(id),
-    pickBg: () => this.fileRef.current?.click(),
+    pickBg: () => (this.state.bg?.locked ? this.showHint('Arkaplan kilitli; önce kilidi açın') : this.fileRef.current?.click()),
     importFile: () => this.importRef.current?.click(),
     exportPdf: () => void this.exportPdf(),
     editBg: (mode: BgEditMode) => {
+      if (this.state.bg?.locked) {
+        this.showHint('Arkaplan kilitli; önce kilidi açın');
+        return;
+      }
       if (this.state.t3d > 0) this.set3d(false);
       this.setState((s) => ({ bgEdit: mode, modelSel: null, bg: s.bg && { ...s.bg, hidden: false }, split: null, addPrev: null, sel: null, tool: s.tool === 'draw' ? 'draw' : 'select' }));
     },
     updateBg: (patch, label) => {
       const bg = this.state.bg;
-      if (bg) this.commit({ bg: { ...bg, ...patch } }, label);
+      if (!bg) return;
+      // A locked image only accepts view settings (opacity, visibility) and the lock itself.
+      if (bg.locked && Object.keys(patch).some((k) => !['locked', 'opacity', 'hidden'].includes(k))) {
+        this.showHint('Arkaplan kilitli; önce kilidi açın');
+        return;
+      }
+      this.commit({ bg: { ...bg, ...patch }, ...(patch.locked ? { bgEdit: null } : {}) }, label);
     },
     removeBg: () => {
+      if (this.state.bg?.locked) {
+        this.showHint('Arkaplan kilitli; önce kilidi açın');
+        return;
+      }
       this.commit({ bg: null, bgEdit: null }, 'Arkaplan kaldırma');
       this.showSnack('Arkaplan kaldırıldı', 'Geri Al', 'undo');
     },
@@ -1731,13 +1745,18 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       const mm = buildMenu(st, st.menu.kind, this.act, this.props.landName || 'Karaağaç Arazisi');
       if (mm) {
         const rowH = L.phone ? 56 : 44;
-        if (L.phone) menu = { ...mm, x: L.pl, w: L.pw, y: L.H - (mm.items.length * rowH + 72 + 24), pb: 24, rowH, scrim: 'rgba(45,43,43,0.32)' };
+        if (L.phone) {
+          // At most 70% of the screen high; the list scrolls inside.
+          const h = Math.min(mm.items.length * rowH + 72 + 24, Math.max(240, Math.round(L.H * 0.7)));
+          menu = { ...mm, x: L.pl, w: L.pw, y: L.H - h, pb: 24, rowH, maxH: h, scrim: 'rgba(45,43,43,0.32)' };
+        }
         else {
           const w = 300;
           let x = st.menu.x != null ? st.menu.x : L.W - w - 12, y = st.menu.y != null ? st.menu.y : L.statusH + L.tH + 4;
           x = Math.min(x, L.W - w - 8);
-          y = Math.min(y, L.H - (mm.items.length * rowH + 80));
-          menu = { ...mm, x, y, w, pb: 0, rowH, scrim: 'transparent' };
+          const h = Math.min(mm.items.length * rowH + 80, L.H - 16);
+          y = Math.max(8, Math.min(y, L.H - h - 8));
+          menu = { ...mm, x, y, w, pb: 0, rowH, maxH: h, scrim: 'transparent' };
         }
       }
     }

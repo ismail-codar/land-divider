@@ -38,7 +38,7 @@ export function buildMenu(st: EditorState, kind: MenuKind, act: EditorActions, l
       title: par.name,
       items: [
         M('icon-scissors', 'Böl', () => act.setTool('split')),
-        M('icon-merge', 'Komşuyla birleştir', () => act.openMenu('neighbors'), { chev: true, sub: E.length + ' komşu parsel', op: E.length ? 1 : 0.45 }),
+        M('icon-merge', 'Komşuyla birleştir', () => act.mergeSelected(par.id), { sub: E.length + ' komşu parsel', op: E.length ? 1 : 0.45 }),
       ],
     };
   }

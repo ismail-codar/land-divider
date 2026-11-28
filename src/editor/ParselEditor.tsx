@@ -152,6 +152,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
 
   // ---------- lifecycle ----------
   componentDidMount() {
+    ParselEditor.active ??= this;
     ParselEditor.active = this;
     window.addEventListener('keydown', this.onKey);
     this.ro = new ResizeObserver((en) => {
@@ -505,12 +506,34 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       e.preventDefault();
       this.deleteEdge(sel.id);
     }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel.type === 'parcel' && this.state.t3d === 0 && this.state.parcels.some((p) => p.id === sel.id)) {
+      e.preventDefault();
+      this.mergeSelected(sel.id);
+    }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel.type === 'vertex' && this.state.t3d === 0 && this.state.verts[sel.id]) {
       e.preventDefault();
       if (vLocked(this.state, sel.id)) this.showHint('Köşe kilitli bir sınıra bağlı');
       else this.removeVertex(sel.id);
     }
   };
+
+  /** Delete on a parcel: merge it into a neighbour (the only one, or picked from the neighbour list), after confirmation. */
+  mergeSelected(id: string) {
+    const best = this.mergeChoices(id)[0];
+    if (!best) this.showHint('Birleştirilecek komşu parsel yok');
+    else this.askMerge(best.key);
+  }
+
+  /** Neighbours of a parcel it can merge into (one entry per neighbour, via its longest unlocked shared edge), longest first. */
+  mergeChoices(id: string) {
+    const s = this.state, V = s.verts, by = new Map<string, { key: string; len: number; nb: string }>();
+    for (const e of Object.values(edgeMap(s))) {
+      if (e.ps.length !== 2 || !e.ps.includes(id) || s.locked.includes(e.k)) continue;
+      const nb = e.ps.find((x) => x !== id)!, len = hyp(V[e.a], V[e.b]), old = by.get(nb);
+      if (!old || len > old.len) by.set(nb, { key: e.k, len, nb });
+    }
+    return [...by.values()].sort((a, b) => b.len - a.len);
+  }
 
   mergeParcels(key: string) {
     const s = this.state, e = edgeMap(s)[key];
@@ -1288,6 +1311,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     confirmAddVertex: () => this.confirmAddV(),
     removeVertex: (id) => this.removeVertex(id),
     deleteEdge: (key) => this.deleteEdge(key),
+    mergeSelected: (id) => this.mergeSelected(id),
     renameParcel: (id, name) => {
       const s = this.state, n = name.trim();
       if (!n || !s.parcels.some((x) => x.id === id && x.name !== n)) return;
@@ -1534,7 +1558,14 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
         const tot = areas[A.id] + areas[B.id];
         const text = A.name + ' ve ' + B.name + ' birleştirilecek.';
         const sub = 'Yeni alan ' + fA(tot) + ' · ' + fDn(tot) + ' · Geri alınabilir';
-        cf = L.phone ? { text, sub, x: L.pl, w: L.pw, y: L.H - 236, pb: 28 } : { text, sub, w: 380, x: cv.l + (cv.w - 380) / 2, y: cv.t + cv.h / 2 - 110, pb: 16 };
+        const me = st.sel && st.sel.type === 'parcel' && (st.sel.id === A.id || st.sel.id === B.id) ? st.sel.id : null;
+        const choices = me ? this.mergeChoices(me) : [];
+        cf = {
+          text, sub,
+          choices: choices.length > 1
+            ? choices.map((c) => ({ label: st.parcels.find((p) => p.id === c.nb)!.name, active: c.key === st.confirm!.key, onClick: () => this.askMerge(c.key) }))
+            : [],
+        };
       }
     }
 

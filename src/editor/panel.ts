@@ -201,7 +201,7 @@ export function buildPanel(
       valueSub: fDn(a),
       actions: [
         primary('icon-scissors', 'Böl', () => act.setTool('split'), 1.2),
-        secondary('icon-merge', 'Birleştir', () => act.openMenu('neighbors')),
+        secondary('icon-merge', 'Birleştir', () => act.mergeSelected(p.id)),
       ],
       notes: { key: p.id + '|' + (p.notes ?? ''), value: p.notes ?? '', onSave: (t) => act.setParcelNotes(p.id, t) },
       rowsTitle: 'Parsel bilgileri',

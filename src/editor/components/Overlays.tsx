@@ -1,5 +1,5 @@
 // Transient layers above the canvas: snackbar, action menu, merge confirmation.
-import { ACC, BG, INK, INK2, LINE, SHADOW_LG } from '../constants';
+import { ACC, ACC1, ACC7, BG, INK, INK2, LINE, SHADOW_LG } from '../constants';
 import type { MenuContent } from '../menu';
 import Icon from './Icon';
 
@@ -42,18 +42,27 @@ export function ActionMenu({ m, onClose }: { m: MenuView; onClose: () => void })
   );
 }
 
-export interface ConfirmView { text: string; sub: string; x: number; y: number; w: number; pb: number }
+export interface ConfirmView { text: string; sub: string; choices: { label: string; active: boolean; onClick: () => void }[] }
 
 export function MergeConfirm({ c, onCancel, onConfirm }: { c: ConfirmView; onCancel: () => void; onConfirm: () => void }) {
   const btn = { flex: 1, display: 'flex', alignItems: 'center', height: 48, padding: '0 14px', fontWeight: 800, cursor: 'pointer' } as const;
   return (
-    <>
-      <div onClick={onCancel} style={{ position: 'absolute', inset: 0, background: 'rgba(45,43,43,0.28)' }} />
-      <div style={{ position: 'absolute', left: c.x, top: c.y, width: c.w, display: 'flex', flexDirection: 'column', gap: 12, padding: `20px 16px ${c.pb}px`, background: BG, borderTop: '2px solid ' + ACC, boxShadow: SHADOW_LG }}>
+    <div onClick={onCancel} style={{ position: 'absolute', inset: 0, background: 'rgba(45,43,43,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 380, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 12, padding: 20, background: BG, border: '1px solid ' + LINE, borderTop: '3px solid ' + ACC, boxShadow: SHADOW_LG }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Icon name="icon-merge" size={20} style={{ color: ACC }} />
           <div style={{ fontSize: 18, fontWeight: 800 }}>Parselleri birleştir</div>
         </div>
+        {c.choices.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: INK2 }}>Birleştirilecek komşu</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {c.choices.map((ch) => (
+                <div key={ch.label} role="button" onClick={ch.onClick} style={{ padding: '8px 12px', fontWeight: 800, fontSize: 14, cursor: 'pointer', border: '1px solid ' + (ch.active ? ACC : LINE), background: ch.active ? ACC1 : 'transparent', color: ch.active ? ACC7 : INK }}>{ch.label}</div>
+              ))}
+            </div>
+          </div>
+        )}
         <div style={{ fontSize: 15, textWrap: 'pretty' }}>{c.text}</div>
         <div style={{ fontSize: 13, color: INK2, fontVariantNumeric: 'tabular-nums' }}>{c.sub}</div>
         <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
@@ -63,6 +72,6 @@ export function MergeConfirm({ c, onCancel, onConfirm }: { c: ConfirmView; onCan
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }

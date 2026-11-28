@@ -59,7 +59,8 @@ function readParcels(raw: unknown, V: Verts): Parcel[] {
     const n = typeof o.num === 'number' && Number.isInteger(o.num) ? o.num : i + 1;
     return {
       id, num: n, name: str(o.name, 'Parsel ' + n), ring: readRing(o.ring, V, str(o.name, id)),
-      owner: str(o.owner), share: typeof o.share === 'number' && Number.isFinite(o.share) ? o.share : 0,
+      owner: str(o.owner),
+      ...(str(o.notes) ? { notes: str(o.notes) } : {}),
       use: str(o.use, '—'), h: typeof o.h === 'number' && Number.isFinite(o.h) && o.h >= 0 ? o.h : 4,
     };
   });

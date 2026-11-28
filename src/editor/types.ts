@@ -17,9 +17,10 @@ export interface Parcel {
   name: string;
   ring: string[];
   owner: string;
-  share: number;
   use: string;
   h: number;
+  /** Free-text notes. */
+  notes?: string;
 }
 
 export interface Edge { k: string; a: string; b: string; ps: string[] }
@@ -163,6 +164,8 @@ export interface EditorActions {
   removeVertex(id: string): void;
   deleteEdge(edgeKey: string): void;
   deleteParcel(id: string): void;
+  renameParcel(id: string, name: string): void;
+  setParcelNotes(id: string, notes: string): void;
   /** Only present when the host can delete the land. */
   deleteLand?: () => void;
   makeCorner(id: string): void;

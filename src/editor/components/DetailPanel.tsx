@@ -1,7 +1,7 @@
-import type { PointerEventHandler, ReactNode } from 'react';
-import { BG, INK, INK2, LINE } from '../constants';
+import { useState, type PointerEventHandler } from 'react';
+import { ACC, BG, INK, INK2, LINE } from '../constants';
 import type {
-  PanelAction, PanelBanner, PanelContent, PanelListItem, PanelNote, PanelRow, PanelSide, PanelStep, PanelTarget,
+  PanelAction, PanelBanner, PanelContent, PanelListItem, PanelNote, PanelRow, PanelSide, PanelStep,
 } from '../panel';
 import Icon from './Icon';
 
@@ -33,7 +33,7 @@ export default function DetailPanel({ frame, pc, phone, sheet }: { frame: PanelF
       <div {...drag} style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 12, padding: frame.headerPadding, minHeight: 52, touchAction: 'none' }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <div style={{ ...overline, color: pc.kc }}>{pc.kicker}</div>
-          <div style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{pc.title}</div>
+          <PanelTitle key={pc.title} title={pc.title} onRename={pc.onRename} />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2, ...tabular }}>
           <div style={{ fontSize: 18, fontWeight: 800, whiteSpace: 'nowrap' }}>{pc.value}</div>
@@ -42,15 +42,54 @@ export default function DetailPanel({ frame, pc, phone, sheet }: { frame: PanelF
       </div>
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column', gap: 16, padding: '4px 16px 24px', touchAction: 'pan-y' }}>
         {pc.banner && <Banner b={pc.banner} />}
-        {pc.target && <TargetBlock t={pc.target} />}
         {pc.sides && <SideList sides={pc.sides} />}
         {pc.steps && <StepBar steps={pc.steps} />}
         {pc.note && <Note n={pc.note} />}
         {pc.actions && <ActionRow actions={pc.actions} />}
         {pc.rows && <InfoRows title={pc.rowsTitle} rows={pc.rows} />}
+        {pc.notes && <Notes n={pc.notes} />}
         {pc.list && <ParcelList items={pc.list} />}
       </div>
     </div>
+  );
+}
+
+const titleText = { fontSize: 18, fontWeight: 800, lineHeight: 1.15 } as const;
+const ellipsis = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
+
+/** Panel title; turns into a text field on click when it can be renamed. Enter / blur saves, Escape cancels. */
+function PanelTitle({ title, onRename }: { title: string; onRename?: (name: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  if (!onRename) return <div style={{ ...titleText, ...ellipsis }}>{title}</div>;
+  const stop = { onPointerDown: (e: { stopPropagation(): void }) => e.stopPropagation() };
+  if (draft === null)
+    return (
+      <div {...stop} onClick={() => setDraft(title)} title="Adı değiştir" className="hv-ink07" style={{ ...titleText, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, margin: '0 -4px', padding: '0 4px', cursor: 'text' }}>
+        <span style={ellipsis}>{title}</span>
+        <Icon name="icon-pencil" size={13} style={{ color: INK2, flexShrink: 0 }} />
+      </div>
+    );
+  const done = (save: boolean) => {
+    const n = draft.trim();
+    setDraft(null);
+    if (save && n && n !== title) onRename(n);
+  };
+  return (
+    <input
+      {...stop}
+      autoFocus
+      value={draft}
+      maxLength={60}
+      aria-label="Parsel adı"
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => done(true)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') done(true);
+        else if (e.key === 'Escape') done(false);
+      }}
+      style={{ ...titleText, fontFamily: 'inherit', width: '100%', boxSizing: 'border-box', margin: '0 -4px', padding: '0 4px', border: 'none', outline: '2px solid ' + ACC, background: '#fff', borderRadius: 0, color: INK }}
+    />
   );
 }
 
@@ -66,34 +105,12 @@ function Banner({ b }: { b: PanelBanner }) {
   );
 }
 
-function TargetBlock({ t }: { t: PanelTarget }) {
-  const cell = (label: string, value: ReactNode, padding: string, divider: boolean, color?: string) => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, padding, borderLeft: divider ? '1px solid ' + LINE : undefined }}>
-      <div style={{ fontSize: 12, color: INK2 }}>{label}</div>
-      <div style={{ display: color ? 'flex' : undefined, alignItems: color ? 'center' : undefined, gap: color ? 4 : undefined, fontSize: 15, fontWeight: 800, color, ...tabular }}>{value}</div>
-    </div>
-  );
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', borderTop: '2px solid ' + LINE }}>
-        {cell('Mevcut', t.cur, '8px 8px 0 0', false)}
-        {cell('Hedef', t.tgt, '8px 8px 0', true)}
-        {cell('Fark', <><Icon name={t.icon} size={14} />{t.diff}</>, '8px 0 0 8px', true, t.fg)}
-      </div>
-      <div style={{ position: 'relative', height: 6, background: '#d7d3d3' }}>
-        <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: t.pct + '%', background: t.bar }} />
-        <div style={{ position: 'absolute', left: t.mark + '%', top: -4, bottom: -4, width: 2, background: INK }} />
-      </div>
-    </div>
-  );
-}
-
 function SideList({ sides }: { sides: PanelSide[] }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', borderTop: '2px solid ' + LINE }}>
       {sides.map((sd) => (
         <div key={sd.short} onClick={sd.onClick} className="ac-ink07" style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 48, borderBottom: '1px solid ' + LINE, cursor: 'pointer' }}>
-          <div style={{ fontWeight: 800, minWidth: 40 }}>{sd.short}</div>
+          <div style={{ fontWeight: 800, minWidth: 40, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '45%' }}>{sd.short}</div>
           <div style={{ flex: 1, color: INK2, fontSize: 13 }}>{sd.owner}</div>
           <div style={{ fontWeight: 600, ...tabular }}>{sd.area}</div>
           {sd.delta && <div style={{ fontSize: 12, fontWeight: 800, padding: '1px 6px', background: sd.dbg, color: sd.dfg }}>{sd.delta}</div>}
@@ -141,6 +158,23 @@ function ActionRow({ actions }: { actions: PanelAction[] }) {
   );
 }
 
+function Notes({ n }: { n: NonNullable<PanelContent['notes']> }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={{ ...overline, color: INK2, paddingBottom: 6, borderBottom: '2px solid ' + LINE }}>Notlar</div>
+      <textarea
+        key={n.key}
+        defaultValue={n.value}
+        onBlur={(e) => n.onSave(e.currentTarget.value)}
+        onPointerDown={(e) => e.stopPropagation()}
+        placeholder="Parsel için not ekleyin"
+        rows={4}
+        style={{ marginTop: 8, width: '100%', boxSizing: 'border-box', resize: 'vertical', padding: 10, border: '1px solid ' + LINE, background: 'transparent', color: INK, font: 'inherit', fontSize: 14, userSelect: 'text', WebkitUserSelect: 'text' }}
+      />
+    </div>
+  );
+}
+
 function InfoRows({ title, rows }: { title: string; rows: PanelRow[] }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -155,20 +189,19 @@ function InfoRows({ title, rows }: { title: string; rows: PanelRow[] }) {
   );
 }
 
-const listCols = { display: 'grid', gridTemplateColumns: '48px minmax(0,1fr) auto 72px', gap: 8 } as const;
+const listCols = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) auto', gap: 8 } as const;
 
 function ParcelList({ items }: { items: PanelListItem[] }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       <div style={{ ...listCols, ...overline, color: INK2, paddingBottom: 6, borderBottom: '2px solid ' + LINE }}>
-        <span>No</span><span>Hissedar</span><span>Alan</span><span style={{ textAlign: 'right' }}>Fark</span>
+        <span>Parsel</span><span>Hissedar</span><span>Alan</span>
       </div>
       {items.map((it) => (
         <div key={it.short} onClick={it.onClick} className="hv-ink05" style={{ ...listCols, alignItems: 'center', minHeight: 48, borderBottom: '1px solid ' + LINE25, cursor: 'pointer', ...tabular }}>
-          <span style={{ fontWeight: 800 }}>{it.short}</span>
+          <span style={{ fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.short}</span>
           <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: INK2 }}>{it.owner}</span>
           <span style={{ fontWeight: 600 }}>{it.area}</span>
-          <span style={{ justifySelf: 'end', fontSize: 12, fontWeight: 800, padding: '1px 6px', background: it.dbg, color: it.dfg }}>{it.diff}</span>
         </div>
       ))}
     </div>

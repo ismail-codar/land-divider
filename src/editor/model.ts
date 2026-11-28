@@ -1,6 +1,5 @@
 // Pure, state-derived queries about the parcel topology. No React here.
-import { INK2, MIN_AREA, POS, POSB, WRN, WRNB } from './constants';
-import { fD } from './format';
+import { MIN_AREA } from './constants';
 import { cen, clamp, edgesOf, hyp, insertOnEdge, pip, pts, sArea, segD, segX } from './geometry';
 import type {
   EdgeInfo, EditorState, PanelKind, Parcel, Projector, Pt, Selection, SplitPoint, Verts,
@@ -289,22 +288,6 @@ export function vName(st: Pick<EditorState, 'parcels'>, id: string) {
 
 export function edgeName(st: Pick<EditorState, 'parcels'>, key: string) {
   return 'Sınır S' + (Object.keys(edgeMap(st)).indexOf(key) + 1);
-}
-
-/** Target area per parcel: share × land area, rounded to 5 m². */
-export function targets(st: Pick<EditorState, 'parcels' | 'landArea'>) {
-  const o: Record<string, number | null> = {};
-  st.parcels.forEach((p) => (o[p.id] = p.share ? Math.round((p.share / 100) * st.landArea / 5) * 5 : null));
-  return o;
-}
-
-export function diffStyle(d: number, tgt: number | null) {
-  if (tgt == null) return { fg: INK2, bg: '#eae9e9', icon: 'icon-minus', text: '—' };
-  const r = Math.round(d);
-  if (Math.abs(r) <= Math.max(5, tgt * 0.005)) return { fg: POS, bg: POSB, icon: 'icon-check', text: 'Hedefte' };
-  return r < 0
-    ? { fg: WRN, bg: WRNB, icon: 'icon-arrow-down', text: fD(d) }
-    : { fg: WRN, bg: WRNB, icon: 'icon-arrow-up', text: fD(d) };
 }
 
 export function panelKind(st: EditorState): PanelKind {

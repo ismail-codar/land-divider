@@ -4,31 +4,33 @@ import { fA, fD, fDn, fL } from './format';
 import { hyp, sArea } from './geometry';
 import type { SplitCheck } from './model';
 import { penPreview } from './pen';
-import { diffStyle, edgeDraggable, edgeInfo, edgeName, neighborsOfV, vLocked, vName } from './model';
+import { edgeDraggable, edgeInfo, edgeName, neighborsOfV, vLocked, vName } from './model';
 import type { EdgeMap, EditorActions, EditorState, PanelKind } from './types';
 
 export interface PanelAction { icon: string; label: string; onClick: () => void; flex: number; bg: string; fg: string; bd: string; op: number }
 export interface PanelBanner { icon: string; title: string; text: string; fg: string; bg: string }
-export interface PanelTarget { cur: string; tgt: string; diff: string; fg: string; icon: string; pct: number; mark: number; bar: string }
 export interface PanelSide { short: string; owner: string; area: string; delta: string; dfg: string; dbg: string; onClick: () => void }
 export interface PanelStep { n: string; label: string; bar: string; fg: string }
 export interface PanelNote { icon: string; fg: string; text: string }
 export interface PanelRow { k: string; v: string }
-export interface PanelListItem { short: string; owner: string; area: string; diff: string; dfg: string; dbg: string; onClick: () => void }
+export interface PanelListItem { short: string; owner: string; area: string; onClick: () => void }
 
 export interface PanelContent {
   kicker: string;
   kc: string;
   title: string;
+  /** Makes the title editable in place (parcel name). */
+  onRename?: (name: string) => void;
   value: string;
   valueSub: string;
   banner: PanelBanner | null;
-  target: PanelTarget | null;
   sides: PanelSide[] | null;
   steps: PanelStep[] | null;
   note: PanelNote | null;
   actions: PanelAction[] | null;
   rows: PanelRow[] | null;
+  /** Editable notes textarea (saved on blur). */
+  notes: { key: string; value: string; onSave: (text: string) => void } | null;
   rowsTitle: string;
   list: PanelListItem[] | null;
 }
@@ -38,31 +40,19 @@ const primary = (icon: string, label: string, onClick: () => void, flex?: number
 const secondary = (icon: string, label: string, onClick: () => void, flex?: number, disabled?: boolean): PanelAction =>
   ({ icon, label, onClick: disabled ? () => {} : onClick, flex: flex || 1, bg: 'transparent', fg: INK, bd: LINE, op: disabled ? 0.45 : 1 });
 
-/** Opens the context menu with the remaining actions. */
-const more = (onClick: () => void): PanelAction => secondary('icon-ellipsis', 'Diğer işlemler', onClick);
-
 const lockBanner = (title: string, text: string): PanelBanner => ({ icon: 'icon-lock', title, text, fg: INK, bg: MUTED });
 
 export function buildPanel(
   st: EditorState,
   E: EdgeMap,
   areas: Record<string, number>,
-  tg: Record<string, number | null>,
   kind: PanelKind,
   chk: SplitCheck | null,
   act: EditorActions,
 ): PanelContent {
   const base: PanelContent = {
-    kicker: '', kc: INK2, title: '', value: '', valueSub: '', banner: null, target: null, sides: null,
-    steps: null, note: null, actions: null, rows: null, rowsTitle: '', list: null,
-  };
-
-  const tgtBlock = (pid: string): PanelTarget | null => {
-    const a = areas[pid], t = tg[pid];
-    if (t == null) return null;
-    const ds = diffStyle(a - t, t);
-    const mx = Math.max(a, t) * 1.08;
-    return { cur: fA(a), tgt: fA(t), diff: ds.text, fg: ds.fg, icon: ds.icon, pct: Math.min(100, (a / mx) * 100), mark: (t / mx) * 100, bar: ds.fg === POS ? POS : INK };
+    kicker: '', kc: INK2, title: '', value: '', valueSub: '', banner: null, sides: null,
+    steps: null, note: null, actions: null, rows: null, notes: null, rowsTitle: '', list: null,
   };
 
   const side = (pid: string): PanelSide => {
@@ -77,7 +67,7 @@ export function buildPanel(
         dbg = d > 0 ? POSB : WRNB;
       }
     }
-    return { short: 'P' + p.num, owner: p.owner || 'Atanmamış', area: fA(areas[pid]), delta, dfg, dbg, onClick: () => act.selectParcel(pid) };
+    return { short: p.name, owner: p.owner || 'Atanmamış', area: fA(areas[pid]), delta, dfg, dbg, onClick: () => act.selectParcel(pid) };
   };
 
   if (kind === 'draw') {
@@ -161,7 +151,7 @@ export function buildPanel(
       kicker: dr.ghost ? 'Geçersiz konum' : dr.kind === 'vertex' ? 'Köşe taşınıyor' : 'Sınır taşınıyor',
       kc: dr.ghost ? BAD : ACC7,
       title: ids.length
-        ? ids.map((id) => 'P' + st.parcels.find((x) => x.id === id)!.num + ' ' + fD(areas[id] - dr.before[id])).join('  ·  ')
+        ? ids.map((id) => st.parcels.find((x) => x.id === id)!.name + ' ' + fD(areas[id] - dr.before[id])).join('  ·  ')
         : '—',
       value: '',
     };
@@ -198,30 +188,26 @@ export function buildPanel(
   if (kind === 'parcel') {
     const p = st.parcels.find((x) => x.id === st.sel!.id);
     if (!p) return base;
-    const a = areas[p.id], t = tg[p.id];
+    const a = areas[p.id];
     const nb = [...new Set(Object.values(E).filter((e) => e.ps.length === 2 && e.ps.includes(p.id)).map((e) => e.ps.find((x) => x !== p.id)!))]
-      .map((id) => 'P' + st.parcels.find((x) => x.id === id)!.num);
+      .map((id) => st.parcels.find((x) => x.id === id)!.name);
     const per = p.ring.reduce((s, id, i) => s + hyp(st.verts[id], st.verts[p.ring[(i + 1) % p.ring.length]]), 0);
     return {
       ...base,
-      kicker: p.owner ? p.owner : 'Hissedar atanmamış',
+      kicker: 'Parsel',
       title: p.name,
+      onRename: (n) => act.renameParcel(p.id, n),
       value: fA(a),
       valueSub: fDn(a),
-      target: tgtBlock(p.id),
       actions: [
         primary('icon-scissors', 'Böl', () => act.setTool('split'), 1.2),
         secondary('icon-merge', 'Birleştir', () => act.openMenu('neighbors')),
-        more(() => act.openMenu('parcel')),
+        secondary('icon-trash-2', 'Sil', () => act.deleteParcel(p.id)),
       ],
+      notes: { key: p.id + '|' + (p.notes ?? ''), value: p.notes ?? '', onSave: (t) => act.setParcelNotes(p.id, t) },
       rowsTitle: 'Parsel bilgileri',
       rows: [
-        { k: 'Hissedar', v: p.owner || '—' },
-        { k: 'Pay', v: p.share ? '%' + p.share : '—' },
-        { k: 'Hedef alan', v: t ? fA(t) + ' · ' + fDn(t) : '—' },
         { k: 'Mevcut', v: fA(a) + ' · ' + fDn(a) },
-        { k: 'Fark', v: t ? fD(a - t) : '—' },
-        { k: 'Kullanım', v: p.use },
         { k: 'Çevre', v: fL(per) },
         { k: 'Köşe sayısı', v: String(p.ring.length) },
         { k: 'Komşu parseller', v: nb.join(', ') || '—' },
@@ -234,19 +220,13 @@ export function buildPanel(
     if (!e) return base;
     const outer = e.ps.length < 2, lk = st.locked.includes(e.k), drg = edgeDraggable(st, e.k);
     const banner = lk ? lockBanner('Kilitli sınır', 'Kilidi açılana kadar bu sınır ve köşeleri taşınamaz.') : null;
-    const actions = lk
-      ? [secondary('icon-lock-open', 'Kilidi aç', () => act.toggleLock(e.k)), more(() => act.openMenu('edge'))]
-      : outer
-        ? [
-          secondary('icon-circle-plus', 'Köşe ekle', () => act.startAddVertex(e.k)),
-          secondary('icon-ruler', 'Uzunluklar', act.toggleLengths),
-          more(() => act.openMenu('edge')),
-        ]
-        : [
-          primary('icon-trash-2', 'Sınırı sil', () => act.deleteEdge(e.k), 1.6),
-          secondary('icon-circle-plus', 'Köşe ekle', () => act.startAddVertex(e.k)),
-          more(() => act.openMenu('edge')),
-        ];
+    const canDel = !outer && !lk;
+    const actions = [
+      canDel ? primary('icon-trash-2', 'Sınırı sil', () => act.deleteEdge(e.k), 1.6) : secondary('icon-trash-2', 'Sınırı sil', () => act.deleteEdge(e.k), 1, true),
+      secondary('icon-circle-plus', 'Köşe ekle', () => act.startAddVertex(e.k), 1, lk),
+      secondary('icon-ruler', 'Sınır uzunlukları', act.toggleLengths),
+      secondary(lk ? 'icon-lock-open' : 'icon-lock', lk ? 'Kilidi aç' : 'Kilitle', () => act.toggleLock(e.k)),
+    ];
     return {
       ...base,
       kicker: outer ? 'Dış sınır' : 'Ortak sınır',
@@ -281,24 +261,21 @@ export function buildPanel(
       },
       actions: [
         secondary('icon-circle-minus', 'Köşeyi kaldır', () => act.removeVertex(id), 1, !removable),
-        more(() => act.openMenu('vertex')),
+        secondary('icon-scan', 'Köşeye odaklan', () => act.focusVertex(id)),
       ],
     };
   }
 
   // Nothing selected: land summary + parcel list.
   const list = st.parcels.slice().sort((a, b) => a.num - b.num).map((p) => {
-    const a = areas[p.id], t = tg[p.id], ds = diffStyle(t != null ? a - t : 0, t);
-    return { short: 'P' + p.num, owner: p.owner || 'Atanmamış', area: fA(a), diff: ds.text, dfg: ds.fg, dbg: ds.bg, onClick: () => act.selectParcel(p.id) };
+    return { short: p.name, owner: p.owner || 'Atanmamış', area: fA(areas[p.id]), onClick: () => act.selectParcel(p.id) };
   });
-  const off = st.parcels.filter((p) => tg[p.id] != null && diffStyle(areas[p.id] - tg[p.id]!, tg[p.id]).text !== 'Hedefte').length;
   return {
     ...base,
     kicker: 'Arazi özeti',
     title: st.parcels.length + ' parsel',
     value: fA(st.landArea),
     valueSub: fDn(st.landArea),
-    note: { icon: off ? 'icon-triangle-alert' : 'icon-check', fg: off ? WRN : POS, text: off ? off + ' parsel hedef alandan sapıyor' : 'Tüm parseller hedefte' },
     list,
   };
 }

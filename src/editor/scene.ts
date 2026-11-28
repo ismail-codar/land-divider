@@ -67,7 +67,7 @@ export function buildScene(st: EditorState, P: Projector, E: EdgeMap, areas: Rec
   }
 
   const V = st.verts, sel = st.sel, dr = st.drag, t = st.t3d, k = st.view.k;
-  const num = (p: Parcel) => 'P' + p.num;
+  const num = (p: Parcel) => p.name;
   const lab = (p: Parcel, q: Pt) => {
     const a = areas[p.id], r = Math.sqrt(a) * k;
     const isSel = sel && sel.type === 'parcel' && sel.id === p.id;

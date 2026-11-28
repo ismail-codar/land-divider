@@ -37,7 +37,7 @@ const flow = (n: string, title: string, steps: [string, string][]): Flow => ({
 });
 
 export const flows: Flow[] = [
-  flow('Akış 1', 'Araziyi aç → parsel seç → alanını incele', [['Editör araziye sığdırılmış açılır; özet alt sayfada', '01'], ['Parsele dokun: vurgu + alt sayfa yarım', '02'], ['Hedef, mevcut ve fark okunur; çubuk hedef çizgisine göre', ''], ['Alt sayfayı yukarı çek: tüm bilgiler', '10']]),
+  flow('Akış 1', 'Araziyi aç → parsel seç → alanını incele', [['Editör araziye sığdırılmış açılır; özet alt sayfada', '01'], ['Parsele dokun: vurgu + alt sayfa yarım', '02'], ['Alan (m² + dönüm) ve parsel bilgileri okunur', ''], ['Alt sayfayı yukarı çek: tüm bilgiler', '10']]),
   flow('Akış 2', 'Köşe seç → sürükle → izle → bırak → geri al', [['Köşeye dokun, tutamaç büyür', '04'], ['Tut ve sürükle; harita kaymaz, alanlar canlı', '05'], ['Geçersiz bölgeye girersen hayalet köşe ve uyarı', '06'], ['Bırak: son geçerli konum kaydedilir', ''], ['Üst çubuktan Geri Al → bildirim + İleri Al', '13']]),
   flow('Akış 3', 'Sınır seç → sürükle → iki parselin değişimini izle', [['Sınıra dokun: kalın çizgi + tutamaç', '03'], ['Tutamaçtan ya da çizgiden sürükle; dik yönde hareket', '07'], ['İki parselin alan farkı etiket ve alt sayfada', ''], ['Bırak; Geri Al her zaman üst çubukta', '']]),
   flow('Akış 4', 'Sınır seç → köşe ekle → yeni köşeyi sürükle', [['Sınırı seç', '03'], ['Alt sayfada Köşe ekle', '16'], ['Önizleme tutamacını sınır boyunca konumla, Ekle', ''], ['Yeni köşe seçili gelir; hemen sürüklenebilir', '04']]),
@@ -52,7 +52,7 @@ export const ia = [
   { level: 'Seviye 1', title: 'Editör (tek yüzey)', items: ['Üst çubuk: geri, arazi adı, Geri Al, İleri Al, proje menüsü', 'Canvas: parseller, sınırlar, köşeler, etiketler', 'Canvas kontrolleri: 2D/3D, Araziye sığdır, ölçek', 'Araç çubuğu: Seç, Köşe, Böl, Görünüm, Daha'] },
   { level: 'Seviye 2 · bağlamsal', title: 'Alt sayfa / detay paneli', items: ['Seçim yok: arazi özeti + parsel listesi', 'Parsel: alan, hedef, fark, hissedar, işlemler', 'Sınır: uzunluk, iki taraf, birleştir, köşe ekle', 'Köşe: bağlı parseller, kaldır', 'Mod: bölme adımları, köşe ekleme, arazi çizme'] },
   { level: 'Seviye 3 · geçici', title: 'Katmanlar', items: ['Diğer işlemler (alt sayfa liste / sağ tık menüsü)', 'Birleştirme onayı', 'Bildirim: Geri Al / İleri Al', 'Uyarı çipi: geçersiz hareket nedeni'] },
-  { level: 'Veri', title: 'Parsel kaydı', items: ['No, ad, hissedar, pay %', 'Hedef alan (pay × arazi)', 'Mevcut alan m² + dönüm', 'Kullanım, yükseklik (3D)', 'Komşular, köşe sayısı, çevre'] },
+  { level: 'Veri', title: 'Parsel kaydı', items: ['No, ad, notlar', 'Alan m² + dönüm', 'Yükseklik (3D)', 'Komşular, köşe sayısı, çevre'] },
 ];
 
 export const gestures = [

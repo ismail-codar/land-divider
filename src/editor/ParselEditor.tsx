@@ -11,7 +11,7 @@ import { baseZ, groundInverse, memoryAssets, screenHull } from './models';
 import { navKey, type EditorNav } from './nav';
 import {
   addCorner, addPrevPt, buildSplit, constrainV, constraintFor, edgeDraggable, edgeInfo, edgeMap, followLand, isLockedEdge, keepSel,
-  hopTopology, order3d, panelKind, proj, removeCorner, shiftEdge, splitCheck, targets, vLocked,
+  hopTopology, order3d, panelKind, proj, removeCorner, shiftEdge, splitCheck, vLocked,
 } from './model';
 import { buildPanel } from './panel';
 import { penPreview, simplify, snapPoint } from './pen';
@@ -538,7 +538,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     const aId = drop ? e.ps.find((x) => x !== drop)! : e.ps[0], bId = drop ?? e.ps[1];
     const A = s.parcels.find((p) => p.id === aId)!, B = s.parcels.find((p) => p.id === bId)!;
     const ring = mergeRings(A.ring, B.ring, e.a, e.b);
-    const np = { ...A, ring, share: A.share + B.share, owner: A.owner, h: Math.max(A.h, B.h) };
+    const np = { ...A, ring, owner: A.owner, h: Math.max(A.h, B.h) };
     const ps = s.parcels.filter((p) => p.id !== B.id).map((p) => (p.id === A.id ? np : p));
     this.commit({ parcels: ps, sel: { type: 'parcel', id: A.id }, sheet: 'half', confirm: null }, 'Birleştirme');
     this.showSnack(A.name + ' ve ' + B.name + ' birleştirildi', 'Geri Al', 'undo');
@@ -551,7 +551,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     const big = Math.abs(sArea(pts(r.V, r.rA))) >= Math.abs(sArea(pts(r.V, r.rB)));
     const keep = big ? r.rA : r.rB, give = big ? r.rB : r.rA;
     const n = s.nextNum;
-    const np = { id: 'p' + n, num: n, name: 'Parsel ' + n, ring: give, owner: '', share: 0, use: r.P.use, h: r.P.h };
+    const np = { id: 'p' + n, num: n, name: 'Parsel ' + n, ring: give, owner: '', use: r.P.use, h: r.P.h };
     const ps = r.ps.map((p) => (p.id === r.P.id ? { ...p, ring: keep } : p)).concat([np]);
     this.commit({ verts: r.V, parcels: ps, nextV: r.nv, nextNum: n + 1, tool: 'select', split: null, sel: { type: 'parcel', id: np.id }, sheet: 'half' }, 'Bölme');
     this.showSnack(r.P.name + ' ikiye bölündü', 'Geri Al', 'undo');
@@ -1027,13 +1027,13 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     });
     const la = sArea(pts(V, ids)), c = cen(pts(V, ids));
     if (this.props.onLandCreated) {
-      const parcels = [{ id: 'p1', num: 1, name: 'Parsel 1', ring: ids, owner: '', share: 100, use: '—', h: 4 }];
+      const parcels = [{ id: 'p1', num: 1, name: 'Parsel 1', ring: ids, owner: '', use: '—', h: 4 }];
       this.props.onLandCreated({ verts: V, land: ids, orient: 1, landArea: Math.abs(la), cx: c.x, cy: c.y, parcels, nextNum: 2, nextV: s.nextV, bg: s.bg ?? null }, 'Arazi oluşturuldu · Böl ile parselleyin');
       return;
     }
     this.setState({
       verts: V, land: ids, orient: 1, landArea: Math.abs(la), cx: c.x, cy: c.y,
-      parcels: [{ id: 'p1', num: 1, name: 'Parsel 1', ring: ids, owner: '', share: 100, use: '—', h: 4 }],
+      parcels: [{ id: 'p1', num: 1, name: 'Parsel 1', ring: ids, owner: '', use: '—', h: 4 }],
       empty: false, tool: 'select', drawPts: [], undo: [], redo: [], sel: { type: 'parcel', id: 'p1' }, sheet: 'half', nextNum: 2, models: [], modelSel: null,
     }, () => this.doFit());
     this.showSnack('Arazi oluşturuldu · Böl ile parselleyin');
@@ -1310,6 +1310,16 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
     removeVertex: (id) => this.removeVertex(id),
     deleteEdge: (key) => this.deleteEdge(key),
     deleteParcel: (id) => this.deleteParcel(id),
+    renameParcel: (id, name) => {
+      const s = this.state, n = name.trim();
+      if (!n || !s.parcels.some((x) => x.id === id && x.name !== n)) return;
+      this.commit({ parcels: s.parcels.map((x) => (x.id === id ? { ...x, name: n } : x)) }, 'Ad değiştirme');
+    },
+    setParcelNotes: (id, notes) => {
+      const s = this.state, p = s.parcels.find((x) => x.id === id);
+      if (!p || (p.notes ?? '') === notes) return;
+      this.commit({ parcels: s.parcels.map((x) => (x.id === id ? { ...x, notes } : x)) }, 'Not düzenleme');
+    },
     deleteLand: this.props.onDeleteLand && (() => this.props.onDeleteLand!()),
     makeCorner: (id) => this.makeCorner(id),
     pickBg: () => this.fileRef.current?.click(),
@@ -1415,7 +1425,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
 
   // ---------- render ----------
   render() {
-    const st = this.state, L = this.lay(st), P = proj(st), E = edgeMap(st), areas = areasOf(st.verts, st.parcels), tg = targets(st);
+    const st = this.state, L = this.lay(st), P = proj(st), E = edgeMap(st), areas = areasOf(st.verts, st.parcels);
     const sc = buildScene(st, P, E, areas);
     const d = L.d, isTablet = d === 'tablet', isDesktop = d === 'desktop';
     const sh = sheetH(st, L);
@@ -1510,7 +1520,7 @@ export default class ParselEditor extends Component<ParselEditorProps, EditorSta
       }
     }
 
-    const pc = buildPanel(st, E, areas, tg, kind, chk, this.act);
+    const pc = buildPanel(st, E, areas, kind, chk, this.act);
     const frame: PanelFrame = L.phone
       ? {
         l: L.pl, t: L.H - L.bH - sh, w: L.pw, h: sh,

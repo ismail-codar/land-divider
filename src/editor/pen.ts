@@ -278,7 +278,7 @@ export function computePen(st: PenState, strokes: Pt[][]): PenResult {
     return id;
   };
 
-  // Largest face keeps the parcel (name, owner, share); the others become new parcels.
+  // Largest face keeps the parcel (name, owner); the others become new parcels.
   const byParent = new Map<string, Face[]>();
   for (const f of faces) byParent.set(f.parent.id, [...(byParent.get(f.parent.id) ?? []), f]);
   let num = st.nextNum, bad = 0;
@@ -291,7 +291,7 @@ export function computePen(st: PenState, strokes: Pt[][]): PenResult {
       if (i === 0) rings.set(pid, ring);
       else {
         const id = 'p' + num;
-        added.push({ id, num, name: 'Parsel ' + num, ring, owner: '', share: 0, use: par.use, h: par.h });
+        added.push({ id, num, name: 'Parsel ' + num, ring, owner: '', use: par.use, h: par.h });
         num++;
       }
       if (fs.length > 1) out.push({ ring, area: f.area, bad: isBad, keep: i === 0, parent: pid });

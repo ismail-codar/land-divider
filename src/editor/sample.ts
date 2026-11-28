@@ -14,19 +14,19 @@ export function sample(): LandModel {
     M11: { x: 49, y: 37, c: null }, M12: { x: 102, y: 34, c: null },
     M21: { x: 48, y: 76, c: null }, M22: { x: 104, y: 73, c: null },
   };
-  const P = (n: number, ring: string[], owner: string, share: number, use: string, h: number): Parcel => ({
-    id: 'p' + n, num: n, name: 'Parsel ' + n, ring, owner, share, use, h,
+  const P = (n: number, ring: string[], owner: string, use: string, h: number): Parcel => ({
+    id: 'p' + n, num: n, name: 'Parsel ' + n, ring, owner, use, h,
   });
   const parcels = [
-    P(11, ['A', 'T1', 'M11', 'L1'], 'Mehmet Kaya', 12, 'Konut', 7),
-    P(12, ['T1', 'T2', 'M12', 'M11'], 'Ahmet Yılmaz', 11, 'Konut', 9),
-    P(13, ['T2', 'B', 'R1', 'M12'], 'Ayşe Demir', 11, 'Ticari', 13),
-    P(14, ['L1', 'M11', 'M21', 'L2'], 'Fatma Şahin', 11, 'Konut', 6),
-    P(15, ['M11', 'M12', 'M22', 'M21'], 'Ali Öztürk', 11, 'Tarım', 3),
-    P(16, ['M12', 'R1', 'R2', 'M22'], 'Zeynep Arslan', 11, 'Konut', 8),
-    P(17, ['L2', 'M21', 'U1', 'D'], 'Hasan Çelik', 11, 'Yeşil alan', 2),
-    P(18, ['M21', 'M22', 'U2', 'U1'], 'Elif Koç', 11, 'Tarım', 3),
-    P(19, ['M22', 'R2', 'C', 'U2'], 'Murat Aydın', 11, 'Ticari', 11),
+    P(11, ['A', 'T1', 'M11', 'L1'], 'Mehmet Kaya', 'Konut', 7),
+    P(12, ['T1', 'T2', 'M12', 'M11'], 'Ahmet Yılmaz', 'Konut', 9),
+    P(13, ['T2', 'B', 'R1', 'M12'], 'Ayşe Demir', 'Ticari', 13),
+    P(14, ['L1', 'M11', 'M21', 'L2'], 'Fatma Şahin', 'Konut', 6),
+    P(15, ['M11', 'M12', 'M22', 'M21'], 'Ali Öztürk', 'Tarım', 3),
+    P(16, ['M12', 'R1', 'R2', 'M22'], 'Zeynep Arslan', 'Konut', 8),
+    P(17, ['L2', 'M21', 'U1', 'D'], 'Hasan Çelik', 'Yeşil alan', 2),
+    P(18, ['M21', 'M22', 'U2', 'U1'], 'Elif Koç', 'Tarım', 3),
+    P(19, ['M22', 'R2', 'C', 'U2'], 'Murat Aydın', 'Ticari', 11),
   ];
   const land = ['A', 'B', 'C', 'D'];
   const la = sArea(pts(V, land));
